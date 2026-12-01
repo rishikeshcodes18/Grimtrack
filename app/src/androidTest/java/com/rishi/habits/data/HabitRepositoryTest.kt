@@ -177,4 +177,26 @@ class HabitRepositoryTest {
         assertEquals("Walk", repo.getHabit(id)?.name)
         assertNull(repo.getHabit(999L))
     }
+
+    @Test
+    fun observeHistory_doneDatesOnly_skipExcluded() = runTest {
+        val id = repo.addHabit(newHabit())
+        repo.markDone(id, today.minusDays(2))
+        db.habitDao().insertLog(
+            HabitLogEntity(habitId = id, date = today.minusDays(1).toEpochDay(), status = Status.SKIP, updatedAt = now)
+        )
+        repo.markDone(id, today)
+        val history = repo.observeHistory(id).first()!!
+        assertEquals("Walk", history.habit.name)
+        assertEquals(setOf(today.minusDays(2), today), history.doneDates)
+    }
+
+    @Test
+    fun observeHistory_nullAfterDelete() = runTest {
+        val id = repo.addHabit(newHabit())
+        repo.markDone(id, today)
+        assertEquals(id, repo.observeHistory(id).first()?.habit?.id)
+        repo.deleteHabit(repo.getHabit(id)!!)
+        assertNull(repo.observeHistory(id).first())
+    }
 }

@@ -7,7 +7,6 @@ import com.rishi.habits.logic.isDueOn
 import com.rishi.habits.provider.HabitContract.Status
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 
 // Every write sets updated_at = clock() and synced = false.
@@ -25,6 +24,17 @@ class HabitRepository(
             habits
                 .filter { it.id in doneIds || isDueOn(FreqType.fromDb(it.freqType), it.freqDays, date) }
                 .map { TodayHabit(it, it.id in doneIds) }
+        }
+
+    // Null when the habit does not exist (unknown id or deleted).
+    fun observeHistory(habitId: Long): Flow<HabitHistory?> =
+        combine(dao.observeHabitById(habitId), dao.observeLogsForHabit(habitId)) { habit, logs ->
+            habit?.let {
+                HabitHistory(
+                    it,
+                    logs.filter { log -> log.status == Status.DONE }.map { log -> LocalDate.ofEpochDay(log.date) }.toSet(),
+                )
+            }
         }
 
     suspend fun getHabit(id: Long): HabitEntity? = dao.getHabitById(id)
@@ -49,7 +59,7 @@ class HabitRepository(
 
     suspend fun streakFor(habitId: Long, today: LocalDate): Streak {
         val habit = dao.getHabitById(habitId) ?: return Streak(0, 0)
-        val doneDates = dao.observeLogsForHabit(habitId).first()
+        val doneDates = dao.getLogsForHabit(habitId)
             .filter { it.status == Status.DONE }
             .map { LocalDate.ofEpochDay(it.date) }
         return StreakCalculator.calculate(FreqType.fromDb(habit.freqType), habit.freqDays, doneDates, today)

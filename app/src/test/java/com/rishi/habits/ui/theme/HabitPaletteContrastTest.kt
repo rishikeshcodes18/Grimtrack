@@ -131,4 +131,46 @@ class HabitPaletteContrastTest {
         assertTrue(HabitPalette.colors.all { it ushr 24 == 0xFF })
         assertEquals(HabitPalette.colors.size, HabitPalette.labels.size)
     }
+
+    // M3 streak fire: fixed palette orange (outer) and yellow (inner) per theme.
+    @Test
+    fun fireColors_arePaletteOrangeAndYellowShades() {
+        assertEquals(0xFFFF7A00.toInt(), FireColors.outer(dark = true).toArgb())
+        assertEquals(0xFFFFF01F.toInt(), FireColors.inner(dark = true).toArgb())
+        assertEquals(0xFFC2410C.toInt(), FireColors.outer(dark = false).toArgb())
+        assertEquals(0xFF876400.toInt(), FireColors.inner(dark = false).toArgb())
+    }
+
+    private fun fireBelow(dark: Boolean, fills: Map<String, Color>, layers: List<Color>, min: Double): List<String> =
+        layers.flatMap { layer ->
+            fills.map { (name, fill) -> Triple(layer.toArgb(), name, contrast(layer.toArgb(), fill.toArgb())) }
+        }.filter { it.third < min }
+            .map { (c, n, r) -> "#%06X on %s (dark=$dark): %.2f".format(c and 0xFFFFFF, n, r) }
+
+    // Non-text graphic: >= 3:1 on every surface of its theme.
+    @Test
+    fun fireColors_atLeast3to1_onAllSurfaces() {
+        val failures =
+            fireBelow(true, darkSurfaces, listOf(FireColors.outer(true), FireColors.inner(true)), 3.0) +
+                fireBelow(false, lightSurfaces, listOf(FireColors.outer(false), FireColors.inner(false)), 3.0)
+        assertTrue("Below 3:1: $failures", failures.isEmpty())
+    }
+
+    // Streak figure is large text in FireColors.outer: >= 3:1 on background and card.
+    @Test
+    fun streakNumber_atLeast3to1_onBackgroundAndCard() {
+        val failures =
+            fireBelow(true, mapOf("dark background" to DarkBackground, "dark card" to DarkCard), listOf(FireColors.outer(true)), 3.0) +
+                fireBelow(false, mapOf("light background" to LightBackground, "light card" to LightCard), listOf(FireColors.outer(false)), 3.0)
+        assertTrue("Below 3:1: $failures", failures.isEmpty())
+    }
+
+    // History today marker: outline border on raised fill, inside the card. Non-text >= 3:1 on both.
+    @Test
+    fun todayMarkerBorder_atLeast3to1_onRaisedAndCard() {
+        val failures =
+            fireBelow(true, mapOf("dark raised" to DarkRaised, "dark card" to DarkCard), listOf(DarkTextMuted), 3.0) +
+                fireBelow(false, mapOf("light raised" to LightRaised, "light card" to LightCard), listOf(LightTextMuted), 3.0)
+        assertTrue("Below 3:1: $failures", failures.isEmpty())
+    }
 }

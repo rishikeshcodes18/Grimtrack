@@ -26,6 +26,9 @@ interface HabitDao {
     @Query("SELECT * FROM ${Habits.TABLE} WHERE ${Habits.ID} = :id")
     suspend fun getHabitById(id: Long): HabitEntity?
 
+    @Query("SELECT * FROM ${Habits.TABLE} WHERE ${Habits.ID} = :id")
+    fun observeHabitById(id: Long): Flow<HabitEntity?>
+
     @Query("SELECT * FROM ${Habits.TABLE} WHERE ${Habits.ARCHIVED} = 0 ORDER BY ${Habits.CREATED_AT}")
     fun observeActiveHabits(): Flow<List<HabitEntity>>
 
@@ -38,6 +41,9 @@ interface HabitDao {
 
     @Query("SELECT * FROM ${Logs.TABLE} WHERE ${Logs.HABIT_ID} = :habitId ORDER BY ${Logs.DATE}")
     fun observeLogsForHabit(habitId: Long): Flow<List<HabitLogEntity>>
+
+    @Query("SELECT * FROM ${Logs.TABLE} WHERE ${Logs.HABIT_ID} = :habitId ORDER BY ${Logs.DATE}")
+    suspend fun getLogsForHabit(habitId: Long): List<HabitLogEntity>
 
     @Query("SELECT * FROM ${Logs.TABLE} WHERE ${Logs.DATE} = :date AND ${Logs.STATUS} = '${Status.DONE}'")
     fun observeDoneLogsForDate(date: Long): Flow<List<HabitLogEntity>>

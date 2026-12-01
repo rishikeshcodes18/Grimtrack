@@ -4,8 +4,14 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -91,5 +97,29 @@ class HabitDaoTest {
         dao.insertLog(log(id, 20_000L))
         dao.insertLog(log(id, 20_001L))
         assertEquals(listOf(20_000L), dao.observeDoneLogsForDate(20_000L).first().map { it.date })
+    }
+
+    @Test
+    fun observeHabitById_emitsHabitThenNullAfterDelete() = runTest {
+        val id = dao.insertHabit(habit())
+        val seen = withContext(Dispatchers.Default) {
+            withTimeout(5_000) {
+                dao.observeHabitById(id)
+                    .onEach { if (it != null) dao.deleteHabit(it) }
+                    .take(2)
+                    .toList()
+            }
+        }
+        assertEquals(listOf("Read", null), seen.map { it?.name })
+    }
+
+    @Test
+    fun getLogsForHabit_returnsOnlyThatHabitsLogsInDateOrder() = runTest {
+        val id = dao.insertHabit(habit())
+        val other = dao.insertHabit(habit("Other"))
+        dao.insertLog(log(id, 20_002L))
+        dao.insertLog(log(other, 20_001L))
+        dao.insertLog(log(id, 20_000L))
+        assertEquals(listOf(20_000L, 20_002L), dao.getLogsForHabit(id).map { it.date })
     }
 }

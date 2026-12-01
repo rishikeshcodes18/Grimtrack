@@ -60,4 +60,21 @@
     <string name="color_cyan">Cyan</string>
     <string name="color_red">Red</string>
     <string name="color_pink">Pink</string>
+
+    <string name="history_open">Show history</string>
+    <string name="history_edit">Edit habit</string>
+    <string name="streak_current">Current streak</string>
+    <plurals name="streak_days">
+        <item quantity="one">day</item>
+        <item quantity="other">days</item>
+    </plurals>
+    <plurals name="streak_weeks">
+        <item quantity="one">week</item>
+        <item quantity="other">weeks</item>
+    </plurals>
+    <string name="streak_best">best %1$d</string>
+    <string name="month_previous">Previous month</string>
+    <string name="month_next">Next month</string>
+    <string name="calendar_day_done">%1$s, done</string>
+    <string name="calendar_day_today">%1$s, today</string>
 </resources>

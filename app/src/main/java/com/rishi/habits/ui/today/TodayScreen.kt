@@ -119,7 +119,7 @@ private fun TodayRow(row: TodayHabit, onToggle: () -> Unit, onOpen: () -> Unit) 
             .height(56.dp)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surface)
-            .clickable(onClickLabel = stringResource(R.string.edit_title_edit), onClick = onOpen)
+            .clickable(onClickLabel = stringResource(R.string.history_open), onClick = onOpen)
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

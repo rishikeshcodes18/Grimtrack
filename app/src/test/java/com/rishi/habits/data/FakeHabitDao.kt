@@ -39,6 +39,9 @@ class FakeHabitDao : HabitDao {
 
     override suspend fun getHabitById(id: Long): HabitEntity? = habits.value.firstOrNull { it.id == id }
 
+    override fun observeHabitById(id: Long): Flow<HabitEntity?> =
+        habits.map { list -> list.firstOrNull { it.id == id } }
+
     override fun observeActiveHabits(): Flow<List<HabitEntity>> =
         habits.map { list -> list.filterNot { it.archived }.sortedBy { it.createdAt } }
 
@@ -57,6 +60,9 @@ class FakeHabitDao : HabitDao {
 
     override fun observeLogsForHabit(habitId: Long): Flow<List<HabitLogEntity>> =
         logs.map { list -> list.filter { it.habitId == habitId }.sortedBy { it.date } }
+
+    override suspend fun getLogsForHabit(habitId: Long): List<HabitLogEntity> =
+        logs.value.filter { it.habitId == habitId }.sortedBy { it.date }
 
     override fun observeDoneLogsForDate(date: Long): Flow<List<HabitLogEntity>> =
         logs.map { list -> list.filter { it.date == date && it.status == Status.DONE } }

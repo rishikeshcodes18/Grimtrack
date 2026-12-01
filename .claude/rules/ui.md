@@ -61,6 +61,7 @@ Goal: no AI-looking UI. Quiet chrome; color and craft only in 1-2 content moment
 - Keep MVP screens and their order. One primary action per screen
 - Radius (dp): tags 4-6, buttons/inputs/rows 8-10, cards 12-16, sheets 16-20. Inner = outer - padding, min 4. Buttons are not full pills
 - Streak = label, big figure, "best 31". No sparklines, icons or decoration added
+- Owner approved (M3): History streak block shows the Material Symbols local_fire_department icon above the figure, outer flame in orange (#FF7A00 / #C2410C), inner flame in yellow (#FFF01F / #876400), same for every habit; the figure is solid orange too. Fire and figure are muted grey at 0. One gentle flicker loop on the fire only (graphicsLayer scale 1.0-1.06 + alpha, 1200ms), off when system animations are off. Nowhere else
 - Calendar: accent only on done days, everything else in neutral steps
 - Active state = small surface step + hairline. Pressed and focus states visible, inside the palette
 - No illustrations or generated images in MVP. Empty state = one line of text + the add button
