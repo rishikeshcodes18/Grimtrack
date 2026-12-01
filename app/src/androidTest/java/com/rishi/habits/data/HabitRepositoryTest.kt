@@ -96,4 +96,20 @@ class HabitRepositoryTest {
         (0L..6L).forEach { repo.markDone(id, today.minusDays(it)) }
         assertEquals(Streak(7, 7), repo.streakFor(id, today))
     }
+
+    @Test
+    fun streakFor_unknownHabit_returnsZero() = runTest {
+        assertEquals(Streak(0, 0), repo.streakFor(999L, today))
+    }
+
+    @Test
+    fun streakFor_skipLog_notCountedAsDone() = runTest {
+        val id = repo.addHabit(newHabit())
+        repo.markDone(id, today.minusDays(2))
+        db.habitDao().insertLog(
+            HabitLogEntity(habitId = id, date = today.minusDays(1).toEpochDay(), status = Status.SKIP, updatedAt = now)
+        )
+        repo.markDone(id, today)
+        assertEquals(Streak(1, 1), repo.streakFor(id, today))
+    }
 }

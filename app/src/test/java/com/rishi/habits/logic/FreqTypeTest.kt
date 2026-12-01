@@ -2,6 +2,7 @@ package com.rishi.habits.logic
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek
@@ -31,5 +32,11 @@ class FreqTypeTest {
         assertEquals(FreqType.WEEKDAYS, FreqType.fromDb("weekdays"))
         assertEquals(FreqType.X_PER_WEEK, FreqType.fromDb("x_per_week"))
         assertTrue(FreqType.entries.all { FreqType.fromDb(it.dbValue) == it })
+    }
+
+    @Test
+    fun fromDb_unknownValue_throwsIllegalState() {
+        val e = assertThrows(IllegalStateException::class.java) { FreqType.fromDb("monthly") }
+        assertTrue(e.message!!.contains("Unknown freq_type"))
     }
 }

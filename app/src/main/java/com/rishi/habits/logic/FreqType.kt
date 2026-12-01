@@ -10,7 +10,8 @@ enum class FreqType(val dbValue: String) {
     X_PER_WEEK(HabitContract.FreqTypes.X_PER_WEEK);
 
     companion object {
-        fun fromDb(value: String): FreqType = entries.first { it.dbValue == value }
+        fun fromDb(value: String): FreqType =
+            entries.firstOrNull { it.dbValue == value } ?: error("Unknown freq_type: $value")
     }
 }
 

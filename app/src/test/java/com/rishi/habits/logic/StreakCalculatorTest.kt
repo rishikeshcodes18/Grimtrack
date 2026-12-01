@@ -151,6 +151,17 @@ class StreakCalculatorTest {
     }
 
     @Test
+    fun xPerWeek_acrossYearBoundary_countsBothWeeks() {
+        // Weeks start Mon 2026-12-28 and Mon 2027-01-04
+        val done = setOf(
+            LocalDate.of(2026, 12, 28), LocalDate.of(2027, 1, 1),
+            LocalDate.of(2027, 1, 4), LocalDate.of(2027, 1, 5),
+        )
+        val streak = StreakCalculator.calculate(FreqType.X_PER_WEEK, 2, done, LocalDate.of(2027, 1, 6))
+        assertEquals(Streak(2, 2), streak)
+    }
+
+    @Test
     fun best_neverLessThanCurrent() {
         val cases = listOf(
             daily(daysBack(0, 1, 2)),
