@@ -1,0 +1,22 @@
+package com.rishi.habits.logic
+
+import com.rishi.habits.provider.HabitContract
+import java.time.DayOfWeek
+import java.time.LocalDate
+
+enum class FreqType(val dbValue: String) {
+    DAILY(HabitContract.FreqTypes.DAILY),
+    WEEKDAYS(HabitContract.FreqTypes.WEEKDAYS),
+    X_PER_WEEK(HabitContract.FreqTypes.X_PER_WEEK);
+
+    companion object {
+        fun fromDb(value: String): FreqType = entries.first { it.dbValue == value }
+    }
+}
+
+// Bit for a weekday: Mon=1, Tue=2, Wed=4 ... Sun=64.
+fun dayBit(day: DayOfWeek): Int = 1 shl (day.value - 1)
+
+fun weekdayMask(vararg days: DayOfWeek): Int = days.fold(0) { mask, day -> mask or dayBit(day) }
+
+fun isScheduled(mask: Int, date: LocalDate): Boolean = mask and dayBit(date.dayOfWeek) != 0

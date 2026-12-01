@@ -1,0 +1,77 @@
+---
+paths:
+  - "app/src/main/java/com/rishi/habits/ui/**"
+  - "app/src/main/res/values/strings.xml"
+  - "app/src/main/res/drawable/**"
+---
+
+# UI rules (unslop for Compose)
+Adapted from unslop by Damir Sokolovsky (@heydamir), CC BY 4.0. Keep this credit.
+Goal: no AI-looking UI. Quiet chrome; color and craft only in 1-2 content moments.
+
+## Direction (DRAFT until owner confirms)
+- Product: private offline habit tracker for one student's daily habits and streaks
+- Character: stark, steady, a little dry
+- World: chalk tally marks on a dark slate
+- Moments: the streak figure and the history calendar
+- Signature: a done day is one slanted tally stroke, in the calendar and on the done button only
+
+## Process for any look change
+1. Audit the screen against these rules, one line per problem with its file
+2. Many problems: full passes. A few: fix only those. None: say so, max 3 tweaks
+3. Show audit and plan, wait for owner OK before editing
+4. Passes in order, only on the screen the task names: spacing, color, icons, copy, type, layout, details, motion
+5. Re-check, then report a few lines per pass
+
+## Spacing
+- 4dp grid. Equal things get equal sizes. Gaps inside a group smaller than between groups
+- Screen side padding 16-24dp, card padding 16-20dp, touch targets at least 48dp
+- List rows 56dp (one line) or 72dp (two lines). One row height and gap per list
+
+## Color
+- Theme.kt: dynamicColor = false. Build light and dark ColorScheme from the graphite ramp
+- Dark: background #141415, deepest #0f0f10, card #19191b, raised #232325; text #ededed, secondary #a1a1a6, muted #85858b
+- Light: background #fafafa, card #ffffff, raised #f4f4f5; text #171717, secondary #525252, muted #737373
+- Hairlines (outlineVariant) = primary text at 8% alpha. Surfaces stay neutral: tonalElevation 0, no surfaceTint
+- One accent (draft ember): #E8743B dark, #C2410C light. Only primary action, selection, done marks, one key figure
+- On dark, the primary button can be #ededed with dark text
+- Semantic colors only for meaning: positive #4cc38a / #16a34a, error #e5484d / #dc2626 (dark / light)
+- Never: hue gradients, gradient text, glows, colored shadows, blobs, neon borders. Dark depth = surface step + hairline
+
+## Icons
+- One Material Symbols style (Outlined) as vector drawables via Android Studio Vector Asset. No icon library without asking
+- 24dp, 20dp in dense rows. Tint = secondary or muted text color, never their own color
+- Same icon box width in every row, 8-12dp gap to the label
+- No emoji anywhere in the UI, including fire streaks and sparkles
+
+## Copy
+- Sentence case. No exclamation marks. No period on labels, buttons or titles
+- No greeting headline. The Today screen title is the date, like "Tue 1 Dec"
+- Short labels: "Add habit". A change names its baseline: "+2 vs last week"
+- No hype words, no unverified claims, no PRO/New/Beta badges. Mock data looks real
+
+## Type
+- Draft: IBM Plex Sans, plus IBM Plex Mono for figures (free, OFL, TTF in res/font, ask first). Until then Roboto
+- Weights 400 and 500, 600 rarely. Hierarchy from size and color. No uppercase tracked labels, no italic emphasis
+- Sizes (sp): meta 12, secondary 14, body 16, titles 22-28, big figures 32-40
+- Numbers: fontFeatureSettings = "tnum", one format everywhere. Letter spacing 0 below 16sp
+
+## Layout and details
+- Keep MVP screens and their order. One primary action per screen
+- Radius (dp): tags 4-6, buttons/inputs/rows 8-10, cards 12-16, sheets 16-20. Inner = outer - padding, min 4. Buttons are not full pills
+- Streak = label, big figure, "best 31". No sparklines, icons or decoration added
+- Calendar: accent only on done days, everything else in neutral steps
+- Active state = small surface step + hairline. Pressed and focus states visible, inside the palette
+- No illustrations or generated images in MVP. Empty state = one line of text + the add button
+
+## Motion
+- One easing: tween(easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+- 120-180ms press and toggles, 160-220ms menus, 300-500ms sheets and entrances
+- Animate only color, alpha and graphicsLayer scale/translation. No animateContentSize, no size or padding tweens
+- No infinite or pulsing animation, no bouncy springs. Press scale 0.97
+- At most one entrance per screen: fade plus 6-12dp rise
+
+## Do not
+- Rename the product, invent features or data, or replace removed decoration with new decoration
+- Swap one trend for another: glass, grain, neon, bento grids
+- Template check: if another habit app's name would fit the screen, push the direction harder

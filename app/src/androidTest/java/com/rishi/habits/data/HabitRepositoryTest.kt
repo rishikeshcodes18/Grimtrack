@@ -1,0 +1,99 @@
+package com.rishi.habits.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.rishi.habits.logic.FreqType
+import com.rishi.habits.logic.Streak
+import com.rishi.habits.provider.HabitContract.Status
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.LocalDate
+
+@RunWith(AndroidJUnit4::class)
+class HabitRepositoryTest {
+
+    private lateinit var db: HabitDatabase
+    private lateinit var repo: HabitRepository
+    private var now = 1_000L
+    private val today = LocalDate.of(2026, 12, 2)
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, HabitDatabase::class.java).build()
+        repo = HabitRepository(db.habitDao()) { now }
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    private fun newHabit() = HabitEntity(
+        name = "Walk",
+        icon = "ic_walk",
+        color = 0xFF000000.toInt(),
+        freqType = FreqType.DAILY.dbValue,
+        freqDays = 0,
+        reminderTime = null,
+        createdAt = 0L,
+        updatedAt = 0L,
+        synced = true,
+    )
+
+    @Test
+    fun addHabit_setsCreatedAtUpdatedAtAndSyncedFalse() = runTest {
+        val id = repo.addHabit(newHabit())
+        val saved = db.habitDao().getHabitById(id)!!
+        assertEquals(1_000L, saved.createdAt)
+        assertEquals(1_000L, saved.updatedAt)
+        assertFalse(saved.synced)
+    }
+
+    @Test
+    fun updateHabit_setsNewUpdatedAtAndSyncedFalse() = runTest {
+        val id = repo.addHabit(newHabit())
+        db.habitDao().updateHabit(db.habitDao().getHabitById(id)!!.copy(synced = true))
+        now = 5_000L
+        repo.updateHabit(db.habitDao().getHabitById(id)!!.copy(name = "Run"))
+        val saved = db.habitDao().getHabitById(id)!!
+        assertEquals("Run", saved.name)
+        assertEquals(1_000L, saved.createdAt)
+        assertEquals(5_000L, saved.updatedAt)
+        assertFalse(saved.synced)
+    }
+
+    @Test
+    fun markDone_writesDoneLogWithUpdatedAtAndSyncedFalse() = runTest {
+        val id = repo.addHabit(newHabit())
+        now = 7_000L
+        repo.markDone(id, today)
+        val log = db.habitDao().observeLogsForHabit(id).first().single()
+        assertEquals(today.toEpochDay(), log.date)
+        assertEquals(Status.DONE, log.status)
+        assertEquals(7_000L, log.updatedAt)
+        assertFalse(log.synced)
+    }
+
+    @Test
+    fun markDoneThenUndo_noLogLeft() = runTest {
+        val id = repo.addHabit(newHabit())
+        repo.markDone(id, today)
+        repo.undoDone(id, today)
+        assertTrue(db.habitDao().observeLogsForHabit(id).first().isEmpty())
+    }
+
+    @Test
+    fun streakFor_sevenSeededDays_returnsSeven() = runTest {
+        val id = repo.addHabit(newHabit())
+        (0L..6L).forEach { repo.markDone(id, today.minusDays(it)) }
+        assertEquals(Streak(7, 7), repo.streakFor(id, today))
+    }
+}
