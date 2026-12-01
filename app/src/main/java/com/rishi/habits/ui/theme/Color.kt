@@ -2,7 +2,7 @@ package com.rishi.habits.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Graphite ramp and ember accent (ui.md).
+// Graphite ramp and orange accent (ui.md).
 
 // Dark
 val DarkBackground = Color(0xFF141415)
@@ -13,7 +13,7 @@ val DarkText = Color(0xFFEDEDED)
 val DarkTextSecondary = Color(0xFFA1A1A6)
 val DarkTextMuted = Color(0xFF85858B)
 val DarkHairline = DarkText.copy(alpha = 0.08f)
-val DarkAccent = Color(0xFFE8743B)
+val DarkAccent = Color(0xFFFF7A00)
 val DarkError = Color(0xFFE5484D)
 
 // Light

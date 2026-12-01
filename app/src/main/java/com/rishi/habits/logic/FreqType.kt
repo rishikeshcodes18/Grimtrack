@@ -21,3 +21,9 @@ fun dayBit(day: DayOfWeek): Int = 1 shl (day.value - 1)
 fun weekdayMask(vararg days: DayOfWeek): Int = days.fold(0) { mask, day -> mask or dayBit(day) }
 
 fun isScheduled(mask: Int, date: LocalDate): Boolean = mask and dayBit(date.dayOfWeek) != 0
+
+// Shown on Today that day. X_PER_WEEK: every day, the user picks which days.
+fun isDueOn(freqType: FreqType, freqDays: Int, date: LocalDate): Boolean = when (freqType) {
+    FreqType.DAILY, FreqType.X_PER_WEEK -> true
+    FreqType.WEEKDAYS -> isScheduled(freqDays, date)
+}

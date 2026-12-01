@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rishi.habits.logic.FreqType
 import com.rishi.habits.logic.Streak
+import com.rishi.habits.logic.weekdayMask
 import com.rishi.habits.provider.HabitContract.Status
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -18,10 +19,13 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.DayOfWeek.MONDAY
+import java.time.DayOfWeek.WEDNESDAY
 import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
@@ -145,5 +149,32 @@ class HabitRepositoryTest {
             }
         }
         assertEquals(listOf(true, false), seen)
+    }
+
+    @Test
+    fun observeToday_weekdayHabit_onlyOnScheduledDays() = runTest {
+        val gym = repo.addHabit(
+            newHabit().copy(name = "Gym", freqType = FreqType.WEEKDAYS.dbValue, freqDays = weekdayMask(MONDAY, WEDNESDAY))
+        )
+        val monday = LocalDate.of(2026, 11, 30)
+        assertEquals(listOf(gym), repo.observeToday(monday).first().map { it.habit.id })
+        assertTrue(repo.observeToday(monday.plusDays(1)).first().isEmpty())
+    }
+
+    @Test
+    fun deleteHabit_removesHabitAndItsLogs() = runTest {
+        val id = repo.addHabit(newHabit())
+        (0L..2L).forEach { repo.markDone(id, today.minusDays(it)) }
+        assertEquals(3, db.habitDao().observeLogsForHabit(id).first().size)
+        repo.deleteHabit(repo.getHabit(id)!!)
+        assertNull(repo.getHabit(id))
+        assertTrue(db.habitDao().observeLogsForHabit(id).first().isEmpty())
+    }
+
+    @Test
+    fun getHabit_returnsStoredHabit_nullForUnknown() = runTest {
+        val id = repo.addHabit(newHabit())
+        assertEquals("Walk", repo.getHabit(id)?.name)
+        assertNull(repo.getHabit(999L))
     }
 }

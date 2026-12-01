@@ -39,4 +39,21 @@ class FreqTypeTest {
         val e = assertThrows(IllegalStateException::class.java) { FreqType.fromDb("monthly") }
         assertTrue(e.message!!.contains("Unknown freq_type"))
     }
+
+    @Test
+    fun isDueOn_daily_everyDay() {
+        (0L..6L).forEach { assertTrue(isDueOn(FreqType.DAILY, 0, monday.plusDays(it))) }
+    }
+
+    @Test
+    fun isDueOn_weekdaysMonWed_onlyMonAndWed() {
+        val mask = weekdayMask(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)
+        val due = (0L..6L).map { isDueOn(FreqType.WEEKDAYS, mask, monday.plusDays(it)) }
+        assertEquals(listOf(true, false, true, false, false, false, false), due)
+    }
+
+    @Test
+    fun isDueOn_xPerWeek_everyDay() {
+        (0L..6L).forEach { assertTrue(isDueOn(FreqType.X_PER_WEEK, 3, monday.plusDays(it))) }
+    }
 }

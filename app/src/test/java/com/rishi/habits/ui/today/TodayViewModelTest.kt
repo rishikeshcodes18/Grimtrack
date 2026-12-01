@@ -4,10 +4,14 @@ import com.rishi.habits.data.FakeHabitDao
 import com.rishi.habits.data.HabitEntity
 import com.rishi.habits.data.HabitRepository
 import com.rishi.habits.logic.FreqType
+import com.rishi.habits.logic.weekdayMask
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -19,6 +23,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.DayOfWeek
 import java.time.LocalDate
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -39,14 +44,22 @@ class TodayViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun newViewModel() = TodayViewModel(repo) { today }
+    // Collects state like the screen does, so WhileSubscribed keeps it live.
+    private fun TestScope.newViewModel() = TodayViewModel(repo) { today }.also { vm ->
+        backgroundScope.launch { vm.state.collect {} }
+    }
 
-    private fun habit(name: String, archived: Boolean = false) = HabitEntity(
+    private fun habit(
+        name: String,
+        archived: Boolean = false,
+        freqType: FreqType = FreqType.DAILY,
+        freqDays: Int = 0,
+    ) = HabitEntity(
         name = name,
         icon = "ic_walk",
         color = 0,
-        freqType = FreqType.DAILY.dbValue,
-        freqDays = 0,
+        freqType = freqType.dbValue,
+        freqDays = freqDays,
         reminderTime = null,
         archived = archived,
         createdAt = 0L,
@@ -159,5 +172,72 @@ class TodayViewModelTest {
         advanceUntilIdle()
         assertFalse(vm.state.value.loading)
         assertEquals(listOf("Walk"), vm.state.value.habits.map { it.habit.name })
+    }
+
+    // After the 5s stop timeout the last list is dropped, so a deleted habit does not flash on return.
+    @Test
+    fun afterStopTimeout_cachedListDropped() = runTest(dispatcher) {
+        repo.addHabit(habit("Walk"))
+        val vm = TodayViewModel(repo) { today }
+        val job = backgroundScope.launch { vm.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(listOf("Walk"), vm.state.value.habits.map { it.habit.name })
+        job.cancel()
+        advanceTimeBy(5_001)
+        assertTrue(vm.state.value.loading)
+        assertTrue(vm.state.value.habits.isEmpty())
+    }
+
+    // today = Tue 1 Dec 2026.
+    private val monWed = weekdayMask(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)
+
+    @Test
+    fun weekdayHabit_notScheduledToday_hidden() = runTest(dispatcher) {
+        repo.addHabit(habit("Gym", freqType = FreqType.WEEKDAYS, freqDays = monWed))
+        repo.addHabit(habit("Walk"))
+        val vm = newViewModel()
+        advanceUntilIdle()
+        assertEquals(listOf("Walk"), vm.state.value.habits.map { it.habit.name })
+    }
+
+    @Test
+    fun weekdayHabit_scheduledToday_shown() = runTest(dispatcher) {
+        repo.addHabit(habit("Gym", freqType = FreqType.WEEKDAYS, freqDays = weekdayMask(DayOfWeek.TUESDAY)))
+        val vm = newViewModel()
+        advanceUntilIdle()
+        assertEquals(listOf("Gym"), vm.state.value.habits.map { it.habit.name })
+    }
+
+    @Test
+    fun refreshDate_toScheduledDay_showsWeekdayHabit() = runTest(dispatcher) {
+        repo.addHabit(habit("Gym", freqType = FreqType.WEEKDAYS, freqDays = monWed))
+        val vm = newViewModel()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.habits.isEmpty())
+        today = today.plusDays(1)
+        vm.refreshDate()
+        advanceUntilIdle()
+        assertEquals(listOf("Gym"), vm.state.value.habits.map { it.habit.name })
+    }
+
+    @Test
+    fun weekdayHabit_doneTodayButUnscheduled_stillShown() = runTest(dispatcher) {
+        val id = repo.addHabit(habit("Gym", freqType = FreqType.WEEKDAYS, freqDays = monWed))
+        repo.markDone(id, today)
+        val vm = newViewModel()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.habits.single().done)
+    }
+
+    @Test
+    fun xPerWeekHabit_shownEveryDay() = runTest(dispatcher) {
+        repo.addHabit(habit("Swim", freqType = FreqType.X_PER_WEEK, freqDays = 3))
+        val vm = newViewModel()
+        (0L..6L).forEach { day ->
+            today = LocalDate.of(2026, 11, 30).plusDays(day)
+            vm.refreshDate()
+            advanceUntilIdle()
+            assertEquals(listOf("Swim"), vm.state.value.habits.map { it.habit.name })
+        }
     }
 }

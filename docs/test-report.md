@@ -1,38 +1,39 @@
-# Test Report: GrimTrack Habits, Module M1
+# M2 Test Report
 
-- Date: 2026-12-01
-- Overall result: PASS (unit 32/32, instrumented 22/22)
+Date: 2026-12-01
+Overall: PASS
 
 ## Unit tests (`./gradlew.bat test --rerun-tasks`)
 
-- Result: PASS, 32 run, 32 passed, 0 failed, 0 errors
-- Build: BUILD SUCCESSFUL (testDebugUnitTest executed, not cached)
-- Failures: none
+Result: PASS, 82 tests, 0 failures, 0 errors, 0 skipped (9 suites)
 
-| Test class | Tests | Result |
+| Suite | Tests | Result |
 |---|---|---|
 | com.rishi.habits.ExampleUnitTest | 1 | PASS |
-| com.rishi.habits.logic.FreqTypeTest | 4 | PASS |
-| com.rishi.habits.logic.StreakCalculatorTest | 19 | PASS |
+| com.rishi.habits.logic.FreqTypeTest | 7 | PASS |
+| com.rishi.habits.logic.StreakCalculatorTest | 20 | PASS |
+| com.rishi.habits.ui.components.HabitIconsTest | 3 | PASS |
+| com.rishi.habits.ui.edit.EditHabitViewModelTest | 8 | PASS |
+| com.rishi.habits.ui.edit.HabitFormTest | 15 | PASS |
+| com.rishi.habits.ui.theme.HabitPaletteContrastTest | 11 | PASS |
 | com.rishi.habits.ui.today.DateTitleTest | 2 | PASS |
-| com.rishi.habits.ui.today.TodayViewModelTest | 6 | PASS |
+| com.rishi.habits.ui.today.TodayViewModelTest | 15 | PASS |
 
 ## Instrumented tests (`./gradlew.bat connectedDebugAndroidTest`)
 
-- Device: CPH2691 - 17 (adb serial 19786a75, state `device`)
-- Result: PASS, 22 run, 22 passed, 0 failed, 0 errors
-- Build: BUILD SUCCESSFUL (connectedDebugAndroidTest executed); exit code file reads 0
-- Result XML: `app/build/outputs/androidTest-results/connected/debug/TEST-CPH2691 - 17.xml`
+Device: CPH2691 - 17 (adb serial 19786a75), connected
+Result: PASS, 37 tests, 0 failures, 0 errors, 0 skipped (5 suites)
 
-| Test class | Tests | Result |
+| Suite | Tests | Result |
 |---|---|---|
 | com.rishi.habits.ExampleInstrumentedTest | 1 | PASS |
-| com.rishi.habits.data.DebugSeedTest | 2 | PASS |
 | com.rishi.habits.data.HabitDaoTest | 6 | PASS |
-| com.rishi.habits.data.HabitRepositoryTest | 9 | PASS |
-| com.rishi.habits.ui.today.TodayScreenTest | 4 | PASS |
+| com.rishi.habits.data.HabitRepositoryTest | 12 | PASS |
+| com.rishi.habits.ui.edit.EditHabitScreenTest | 9 | PASS |
+| com.rishi.habits.ui.today.TodayScreenTest | 9 | PASS |
 
-## Notes
+Note: DebugSeedTest was removed from the project and is not listed.
 
-- The previous M0 instrumented failures (kotlinx-coroutines-test `NoSuchMethodError` on `runBlockingK$default`) do not reproduce in this run.
-- No code was changed.
+## Failures
+
+None.

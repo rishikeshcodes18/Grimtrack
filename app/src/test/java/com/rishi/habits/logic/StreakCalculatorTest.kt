@@ -120,6 +120,11 @@ class StreakCalculatorTest {
     }
 
     @Test
+    fun xPerWeek_freqDaysOutOfRange_noLogs_throws() {
+        assertThrows(IllegalArgumentException::class.java) { perWeek(0, emptySet()) }
+    }
+
+    @Test
     fun xPerWeek_threeWeeksMeetingTarget_currentThree() {
         val done = setOf(
             monday.minusDays(14), monday.minusDays(13),

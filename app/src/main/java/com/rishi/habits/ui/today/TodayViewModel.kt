@@ -28,7 +28,7 @@ class TodayViewModel(
     @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<TodayUiState> = date
         .flatMapLatest { day -> repository.observeToday(day).map { TodayUiState(day, it) } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, TodayUiState(date.value, emptyList(), loading = true))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), TodayUiState(date.value, emptyList(), loading = true))
 
     // Habit ids with a write in flight. Main thread only.
     private val pending = mutableSetOf<Long>()

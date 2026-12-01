@@ -14,11 +14,15 @@ class FakeHabitDao : HabitDao {
     private var nextHabitId = 1L
     private var nextLogId = 1L
 
-    // Tests: count insertLog calls; set a gate to hold the write in flight.
+    // Tests: count insert calls; set a gate to hold the write in flight.
     var insertLogCalls = 0
     var insertLogGate: CompletableDeferred<Unit>? = null
+    var insertHabitCalls = 0
+    var insertHabitGate: CompletableDeferred<Unit>? = null
 
     override suspend fun insertHabit(habit: HabitEntity): Long {
+        insertHabitCalls++
+        insertHabitGate?.await()
         val id = nextHabitId++
         habits.value += habit.copy(id = id)
         return id
@@ -37,8 +41,6 @@ class FakeHabitDao : HabitDao {
 
     override fun observeActiveHabits(): Flow<List<HabitEntity>> =
         habits.map { list -> list.filterNot { it.archived }.sortedBy { it.createdAt } }
-
-    override suspend fun countHabits(): Int = habits.value.size
 
     override suspend fun insertLog(log: HabitLogEntity): Long {
         insertLogCalls++

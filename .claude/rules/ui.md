@@ -33,14 +33,15 @@ Goal: no AI-looking UI. Quiet chrome; color and craft only in 1-2 content moment
 - Dark: background #141415, deepest #0f0f10, card #19191b, raised #232325; text #ededed, secondary #a1a1a6, muted #85858b
 - Light: background #fafafa, card #ffffff, raised #f4f4f5; text #171717, secondary #525252, muted #737373
 - Hairlines (outlineVariant) = primary text at 8% alpha. Surfaces stay neutral: tonalElevation 0, no surfaceTint
-- One accent (draft ember): #E8743B dark, #C2410C light. Only primary action, selection, done marks, one key figure
+- One accent (orange): #FF7A00 dark, #C2410C light. Text on dark accent = #141415 (7.05:1). Only primary action, selection, done marks, one key figure
 - On dark, the primary button can be #ededed with dark text
+- Owner approved (M2): one colour per habit from HabitPalette, with a dark and a light shade picked from the theme. Orange #FF7A00/#C2410C, yellow #FFF01F/#876400, green #0FFF50/#15803D, cyan #00E5FF/#007A92, red #FF5252/#C40C2E, pink #FF2BD6/#C4006B (dark/light). Text use >= 4.5:1, icons >= 3:1 on that theme's surfaces (tested)
 - Semantic colors only for meaning: positive #4cc38a / #16a34a, error #e5484d / #dc2626 (dark / light)
 - Never: hue gradients, gradient text, glows, colored shadows, blobs, neon borders. Dark depth = surface step + hairline
 
 ## Icons
 - One Material Symbols style (Outlined) as vector drawables via Android Studio Vector Asset. No icon library without asking
-- 24dp, 20dp in dense rows. Tint = secondary or muted text color, never their own color
+- 24dp, 20dp in dense rows. Tint = secondary or muted text color, never their own color, except the per-habit colour
 - Same icon box width in every row, 8-12dp gap to the label
 - No emoji anywhere in the UI, including fire streaks and sparkles
 

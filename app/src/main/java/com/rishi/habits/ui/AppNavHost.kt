@@ -1,0 +1,69 @@
+package com.rishi.habits.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.rishi.habits.data.HabitRepository
+import com.rishi.habits.ui.edit.EditHabitScreen
+import com.rishi.habits.ui.edit.EditHabitViewModel
+import com.rishi.habits.ui.today.TodayScreen
+import com.rishi.habits.ui.today.TodayViewModel
+
+private const val TODAY = "today"
+private const val EDIT = "edit"
+private const val HABIT_ID = "habitId"
+private const val EDIT_ROUTE = "$EDIT?$HABIT_ID={$HABIT_ID}"
+private const val NO_ID = -1L
+
+// todayViewModel lives in the activity, so onResume can refresh its date.
+@Composable
+fun AppNavHost(repository: HabitRepository, todayViewModel: TodayViewModel, modifier: Modifier = Modifier) {
+    val nav = rememberNavController()
+    NavHost(nav, startDestination = TODAY, modifier = modifier) {
+        composable(TODAY) {
+            val state by todayViewModel.state.collectAsStateWithLifecycle()
+            // Only while resumed, so a double tap opens one screen.
+            val lifecycle = LocalLifecycleOwner.current.lifecycle
+            val resumed = { lifecycle.currentState == Lifecycle.State.RESUMED }
+            TodayScreen(
+                state = state,
+                onToggle = todayViewModel::onToggle,
+                onAdd = { if (resumed()) nav.navigate(EDIT) },
+                onOpenHabit = { id -> if (resumed()) nav.navigate("$EDIT?$HABIT_ID=$id") },
+            )
+        }
+        composable(
+            EDIT_ROUTE,
+            arguments = listOf(navArgument(HABIT_ID) { type = NavType.LongType; defaultValue = NO_ID }),
+        ) { entry ->
+            val habitId = entry.arguments?.getLong(HABIT_ID)?.takeIf { it != NO_ID }
+            val vm: EditHabitViewModel = viewModel(factory = EditHabitViewModel.Factory(repository, habitId))
+            val state by vm.state.collectAsStateWithLifecycle()
+            // Pops only this screen, even if called twice.
+            val close = { nav.popBackStack(EDIT_ROUTE, inclusive = true); Unit }
+            LaunchedEffect(state.finished) { if (state.finished) close() }
+            EditHabitScreen(
+                state = state,
+                onBack = close,
+                onNameChange = vm::onNameChange,
+                onIconSelect = vm::onIconSelect,
+                onColorSelect = vm::onColorSelect,
+                onFreqTypeSelect = vm::onFreqTypeSelect,
+                onDayToggle = vm::onDayToggle,
+                onPerWeekChange = vm::onPerWeekChange,
+                onSave = vm::save,
+                onDelete = vm::delete,
+            )
+        }
+    }
+}

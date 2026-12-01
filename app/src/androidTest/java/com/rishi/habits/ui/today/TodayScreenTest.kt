@@ -42,9 +42,15 @@ class TodayScreenTest {
         done,
     )
 
-    private fun show(habits: List<TodayHabit>, loading: Boolean = false, onToggle: (Long) -> Unit = {}) {
+    private fun show(
+        habits: List<TodayHabit>,
+        loading: Boolean = false,
+        onAdd: () -> Unit = {},
+        onOpenHabit: (Long) -> Unit = {},
+        onToggle: (Long) -> Unit = {},
+    ) {
         compose.setContent {
-            GrimTrackTheme { TodayScreen(TodayUiState(date, habits, loading), onToggle) }
+            GrimTrackTheme { TodayScreen(TodayUiState(date, habits, loading), onToggle, onAdd, onOpenHabit) }
         }
     }
 
@@ -59,7 +65,7 @@ class TodayScreenTest {
     @Test
     fun tapDoneToggle_callsOnToggleWithHabitId() {
         var tapped: Long? = null
-        show(listOf(row(1, "Walk 30 min", false), row(7, "Stretch", false))) { tapped = it }
+        show(listOf(row(1, "Walk 30 min", false), row(7, "Stretch", false)), onToggle = { tapped = it })
         compose.onNodeWithContentDescription("Mark done: Stretch").performClick()
         assertEquals(7L, tapped)
     }
@@ -86,5 +92,36 @@ class TodayScreenTest {
     fun loading_doesNotShowNoHabitsYet() {
         show(emptyList(), loading = true)
         compose.onNodeWithText("No habits yet").assertDoesNotExist()
+    }
+
+    @Test
+    fun addButton_callsOnAdd() {
+        var adds = 0
+        show(listOf(row(1, "Walk 30 min", false)), onAdd = { adds++ })
+        compose.onNodeWithContentDescription("Add habit").performClick()
+        assertEquals(1, adds)
+    }
+
+    @Test
+    fun tapRowName_callsOnOpenHabitWithId_toggleStillOnlyToggles() {
+        var opened: Long? = null
+        var toggled: Long? = null
+        show(listOf(row(1, "Walk 30 min", false), row(7, "Stretch", false)),
+            onOpenHabit = { opened = it }, onToggle = { toggled = it })
+        compose.onNodeWithText("Stretch").performClick()
+        assertEquals(7L, opened)
+        assertEquals(null, toggled)
+        opened = null
+        compose.onNodeWithContentDescription("Mark done: Walk 30 min").performClick()
+        assertEquals(1L, toggled)
+        assertEquals(null, opened)
+    }
+
+    @Test
+    fun emptyList_showsAddHabitButton() {
+        var adds = 0
+        show(emptyList(), onAdd = { adds++ })
+        compose.onNodeWithText("Add habit").assertIsDisplayed().performClick()
+        assertEquals(1, adds)
     }
 }

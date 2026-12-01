@@ -19,6 +19,9 @@ object StreakCalculator {
         doneDates: Collection<LocalDate>,
         today: LocalDate,
     ): Streak {
+        if (freqType == FreqType.X_PER_WEEK) {
+            require(freqDays in 1..7) { "freqDays must be 1..7, was $freqDays" }
+        }
         val done = doneDates.filter { !it.isAfter(today) }.toSet()
         if (done.isEmpty()) return Streak(0, 0)
         val first = done.min()
@@ -29,7 +32,6 @@ object StreakCalculator {
                 today,
             ) { it in done }
             FreqType.X_PER_WEEK -> {
-                require(freqDays in 1..7) { "freqDays must be 1..7, was $freqDays" }
                 val doneByWeek = done.groupingBy { weekStart(it) }.eachCount()
                 val weeks = generateSequence(weekStart(first)) { it.plusWeeks(1) }
                     .takeWhile { !it.isAfter(today) }.toList()
