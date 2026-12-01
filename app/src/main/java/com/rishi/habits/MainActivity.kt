@@ -4,44 +4,39 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import com.rishi.habits.ui.theme.GrimTrackTheme
+import com.rishi.habits.ui.today.TodayScreen
+import com.rishi.habits.ui.today.TodayViewModel
 
 class MainActivity : ComponentActivity() {
+
+    private val viewModel: TodayViewModel by viewModels {
+        TodayViewModel.Factory((application as GrimTrackApp).container.repository)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             GrimTrackTheme {
+                val state by viewModel.state.collectAsState()
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
+                    TodayScreen(state, viewModel::onToggle, Modifier.padding(innerPadding))
                 }
             }
         }
     }
-}
 
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    GrimTrackTheme {
-        Greeting("Android")
+    // A new day shows after midnight.
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshDate()
     }
 }

@@ -7,8 +7,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rishi.habits.logic.FreqType
 import com.rishi.habits.logic.Streak
 import com.rishi.habits.provider.HabitContract.Status
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -111,5 +117,33 @@ class HabitRepositoryTest {
         )
         repo.markDone(id, today)
         assertEquals(Streak(1, 1), repo.streakFor(id, today))
+    }
+
+    @Test
+    fun observeToday_doneHabitFlaggedOthersNot() = runTest {
+        val walk = repo.addHabit(newHabit())
+        val read = repo.addHabit(newHabit().copy(name = "Read"))
+        repo.markDone(walk, today)
+        repo.markDone(read, today.minusDays(1))
+        val list = repo.observeToday(today).first()
+        assertEquals(listOf(walk to true, read to false), list.map { it.habit.id to it.done })
+    }
+
+    @Test
+    fun observeToday_emitsAgainAfterUndo() = runTest {
+        val id = repo.addHabit(newHabit())
+        repo.markDone(id, today)
+        val seen = mutableListOf<Boolean>()
+        // One collector: undo after the first (done) emission, then wait for the not-done one.
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) {
+                repo.observeToday(today)
+                    .map { it.single().done }
+                    .distinctUntilChanged()
+                    .onEach { done -> seen += done; if (done) repo.undoDone(id, today) }
+                    .first { done -> !done }
+            }
+        }
+        assertEquals(listOf(true, false), seen)
     }
 }

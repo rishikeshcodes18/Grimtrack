@@ -1,58 +1,38 @@
-# Test Report: GrimTrack Habits, Module M0
+# Test Report: GrimTrack Habits, Module M1
 
 - Date: 2026-12-01
-- Overall result: PASS
+- Overall result: PASS (unit 32/32, instrumented 22/22)
 
-## Unit tests (`./gradlew.bat cleanTestDebugUnitTest testDebugUnitTest`)
+## Unit tests (`./gradlew.bat test --rerun-tasks`)
 
-- Result: PASS, 20 run, 20 passed, 0 failed, 0 errors, 0 skipped
+- Result: PASS, 32 run, 32 passed, 0 failed, 0 errors
+- Build: BUILD SUCCESSFUL (testDebugUnitTest executed, not cached)
 - Failures: none
 
 | Test class | Tests | Result |
 |---|---|---|
 | com.rishi.habits.ExampleUnitTest | 1 | PASS |
-| com.rishi.habits.logic.FreqTypeTest | 3 | PASS |
-| com.rishi.habits.logic.StreakCalculatorTest | 16 | PASS |
-
-Note: a plain `./gradlew.bat test` reported the task as UP-TO-DATE (cached), so the test task was forced to re-run with `cleanTestDebugUnitTest`.
+| com.rishi.habits.logic.FreqTypeTest | 4 | PASS |
+| com.rishi.habits.logic.StreakCalculatorTest | 19 | PASS |
+| com.rishi.habits.ui.today.DateTitleTest | 2 | PASS |
+| com.rishi.habits.ui.today.TodayViewModelTest | 6 | PASS |
 
 ## Instrumented tests (`./gradlew.bat connectedDebugAndroidTest`)
 
-- Result: NOT RUN
-- Reason: `adb devices` listed no attached devices or emulators.
-
-## Instrumented tests re-run (2026-12-01)
-
-- Date: 2026-12-01
-- Command: `./gradlew.bat connectedDebugAndroidTest`
 - Device: CPH2691 - 17 (adb serial 19786a75, state `device`)
-- Result: FAIL (1 passed, 11 failed, 0 errors, 0 skipped of 12 tests)
-- Install: OK (no INSTALL_FAILED errors)
+- Result: PASS, 22 run, 22 passed, 0 failed, 0 errors
+- Build: BUILD SUCCESSFUL (connectedDebugAndroidTest executed); exit code file reads 0
 - Result XML: `app/build/outputs/androidTest-results/connected/debug/TEST-CPH2691 - 17.xml`
 
-| Suite | Test | Result |
+| Test class | Tests | Result |
 |---|---|---|
-| com.rishi.habits.ExampleInstrumentedTest | useAppContext | PASS |
-| com.rishi.habits.data.HabitDaoTest | observeActiveHabits_excludesArchived | FAIL |
-| com.rishi.habits.data.HabitDaoTest | observeDoneLogsForDate_returnsOnlyThatDate | FAIL |
-| com.rishi.habits.data.HabitDaoTest | insertHabit_thenGetById_returnsSameFields | FAIL |
-| com.rishi.habits.data.HabitDaoTest | insertLog_sameHabitAndDateTwice_keepsOneRow | FAIL |
-| com.rishi.habits.data.HabitDaoTest | deleteLog_byHabitAndDate_removesIt | FAIL |
-| com.rishi.habits.data.HabitDaoTest | deleteHabit_alsoDeletesItsLogs | FAIL |
-| com.rishi.habits.data.HabitRepositoryTest | markDoneThenUndo_noLogLeft | FAIL |
-| com.rishi.habits.data.HabitRepositoryTest | updateHabit_setsNewUpdatedAtAndSyncedFalse | FAIL |
-| com.rishi.habits.data.HabitRepositoryTest | streakFor_sevenSeededDays_returnsSeven | FAIL |
-| com.rishi.habits.data.HabitRepositoryTest | markDone_writesDoneLogWithUpdatedAtAndSyncedFalse | FAIL |
-| com.rishi.habits.data.HabitRepositoryTest | addHabit_setsCreatedAtUpdatedAtAndSyncedFalse | FAIL |
+| com.rishi.habits.ExampleInstrumentedTest | 1 | PASS |
+| com.rishi.habits.data.DebugSeedTest | 2 | PASS |
+| com.rishi.habits.data.HabitDaoTest | 6 | PASS |
+| com.rishi.habits.data.HabitRepositoryTest | 9 | PASS |
+| com.rishi.habits.ui.today.TodayScreenTest | 4 | PASS |
 
-### Failure details
+## Notes
 
-All 11 failures share the same root error (test setup in `runTest`, before test body runs):
-
-```
-java.lang.NoSuchMethodError: No static method runBlockingK$default(Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Ljava/lang/Object; in class Lkotlinx/coroutines/BuildersKt
-  at kotlinx.coroutines.test.TestBuildersJvmKt.createTestResult(TestBuildersJvm.kt:10)
-  at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:309)
-```
-
-Likely cause: kotlinx-coroutines-test is built against a different kotlinx-coroutines-core version than the one on the instrumented test runtime classpath (version mismatch). Not investigated further; no code was changed.
+- The previous M0 instrumented failures (kotlinx-coroutines-test `NoSuchMethodError` on `runBlockingK$default`) do not reproduce in this run.
+- No code was changed.

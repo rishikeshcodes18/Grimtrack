@@ -5,6 +5,7 @@ import com.rishi.habits.logic.Streak
 import com.rishi.habits.logic.StreakCalculator
 import com.rishi.habits.provider.HabitContract.Status
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 
@@ -15,6 +16,15 @@ class HabitRepository(
 ) {
 
     fun observeActiveHabits(): Flow<List<HabitEntity>> = dao.observeActiveHabits()
+
+    suspend fun countHabits(): Int = dao.countHabits()
+
+    // Active habits with their done state for one day.
+    fun observeToday(date: LocalDate): Flow<List<TodayHabit>> =
+        combine(dao.observeActiveHabits(), dao.observeDoneLogsForDate(date.toEpochDay())) { habits, logs ->
+            val doneIds = logs.map { it.habitId }.toSet()
+            habits.map { TodayHabit(it, it.id in doneIds) }
+        }
 
     suspend fun addHabit(habit: HabitEntity): Long {
         val now = clock()

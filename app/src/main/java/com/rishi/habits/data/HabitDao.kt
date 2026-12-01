@@ -29,6 +29,10 @@ interface HabitDao {
     @Query("SELECT * FROM ${Habits.TABLE} WHERE ${Habits.ARCHIVED} = 0 ORDER BY ${Habits.CREATED_AT}")
     fun observeActiveHabits(): Flow<List<HabitEntity>>
 
+    // All habits, archived included.
+    @Query("SELECT COUNT(*) FROM ${Habits.TABLE}")
+    suspend fun countHabits(): Int
+
     // Ignore keeps the first log when the same day is marked twice.
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertLog(log: HabitLogEntity): Long
