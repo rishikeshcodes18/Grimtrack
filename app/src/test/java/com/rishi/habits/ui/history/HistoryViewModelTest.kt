@@ -251,10 +251,12 @@ class HistoryViewModelTest {
         advanceUntilIdle()
         // Dec 1 2026 is a Tuesday.
         assertEquals(LocalDate.of(2026, 12, 1), vm.state.value.days[1]?.date)
+        assertEquals(java.time.DayOfWeek.MONDAY, vm.state.value.weekStart)
         settings.update { it.copy(weekStart = java.time.DayOfWeek.SUNDAY) }
         advanceUntilIdle()
         assertEquals(null, vm.state.value.days[1])
         assertEquals(LocalDate.of(2026, 12, 1), vm.state.value.days[2]?.date)
+        assertEquals(java.time.DayOfWeek.SUNDAY, vm.state.value.weekStart)
     }
 
     @Test

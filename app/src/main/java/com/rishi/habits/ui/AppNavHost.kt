@@ -89,7 +89,6 @@ fun AppNavHost(
                 onEdit = { if (resumed()) nav.navigate("$EDIT?$HABIT_ID=$habitId") },
                 onPreviousMonth = vm::previousMonth,
                 onNextMonth = vm::nextMonth,
-                weekStart = appSettings.weekStart,
             )
         }
         composable(

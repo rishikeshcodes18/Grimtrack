@@ -33,6 +33,7 @@ data class HistoryUiState(
     val canGoForward: Boolean,
     val loading: Boolean = false,
     val gone: Boolean = false,
+    val weekStart: java.time.DayOfWeek = java.time.DayOfWeek.MONDAY,
 )
 
 class HistoryViewModel(
@@ -64,6 +65,7 @@ class HistoryViewModel(
             days = calendarDays(shown, history.doneDates, freqType, habit.freqDays, firstDay, day, config.weekStart),
             canGoBack = shown > firstMonth,
             canGoForward = shown < thisMonth,
+            weekStart = config.weekStart,
         )
     }.stateIn(
         viewModelScope,
