@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -133,6 +134,8 @@ fun TodayScreen(
     onDeleteSelected: () -> Unit = {},
     onMove: (List<Long>) -> Unit = {},
     onMoveBy: (Long, Int) -> Unit = { _, _ -> },
+    onTitleLongPress: (() -> Unit)? = null,
+    titleNote: String? = null,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val listState = rememberLazyListState()
@@ -224,14 +227,38 @@ fun TodayScreen(
                         )
                     }
                 } else {
-                    Text(
-                        text = formatTodayTitle(state.date, locale),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier
-                            .weight(1f)
-                            .semantics { heading() },
-                    )
+                    if (onTitleLongPress == null && titleNote == null) {
+                        Text(
+                            text = formatTodayTitle(state.date, locale),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics { heading() },
+                        )
+                    } else {
+                        // Debug admin hook only (null in release).
+                        val longPressTitle by rememberUpdatedState(onTitleLongPress)
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .pointerInput(Unit) { detectTapGestures(onLongPress = { longPressTitle?.invoke() }) },
+                        ) {
+                            Text(
+                                text = formatTodayTitle(state.date, locale),
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                            if (titleNote != null) {
+                                Text(
+                                    text = titleNote,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.outline,
+                                )
+                            }
+                        }
+                    }
                     IconButton(onClick = onAdd) {
                         Icon(
                             painterResource(R.drawable.ic_add),

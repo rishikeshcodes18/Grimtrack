@@ -3,6 +3,7 @@ package com.rishi.habits.ui.today
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.rishi.habits.AdminHook
 import com.rishi.habits.data.HabitRepository
 import com.rishi.habits.data.HabitEntity
 import com.rishi.habits.data.TodayHabit
@@ -199,7 +200,7 @@ class TodayViewModel(
     class Factory(
         private val repository: HabitRepository,
         private val zone: () -> ZoneId = { ZoneId.systemDefault() },
-        private val today: () -> LocalDate = LocalDate::now,
+        private val today: () -> LocalDate = AdminHook::today,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =

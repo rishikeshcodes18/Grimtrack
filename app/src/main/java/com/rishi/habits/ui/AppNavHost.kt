@@ -4,7 +4,10 @@ import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -16,6 +19,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.rishi.habits.AdminHook
 import com.rishi.habits.data.HabitRepository
 import com.rishi.habits.ui.edit.EditHabitScreen
 import com.rishi.habits.ui.edit.EditHabitViewModel
@@ -36,12 +40,14 @@ private const val HISTORY_ROUTE = "$HISTORY/{$HABIT_ID}"
 @Composable
 fun AppNavHost(repository: HabitRepository, todayViewModel: TodayViewModel, modifier: Modifier = Modifier) {
     val nav = rememberNavController()
+    val admin = AdminHook.tools
     NavHost(nav, startDestination = TODAY, modifier = modifier) {
         composable(TODAY) {
             val state by todayViewModel.state.collectAsStateWithLifecycle()
             // Only while resumed, so a double tap opens one screen.
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             val resumed = { lifecycle.currentState == Lifecycle.State.RESUMED }
+            var adminOpen by rememberSaveable { mutableStateOf(false) }
             TodayScreen(
                 state = state,
                 onToggle = todayViewModel::onToggle,
@@ -53,7 +59,12 @@ fun AppNavHost(repository: HabitRepository, todayViewModel: TodayViewModel, modi
                 onDeleteSelected = todayViewModel::deleteSelected,
                 onMove = todayViewModel::onMove,
                 onMoveBy = todayViewModel::moveBy,
+                titleNote = admin?.testDateLabel?.collectAsStateWithLifecycle()?.value,
+                onTitleLongPress = admin?.let { { adminOpen = true } },
             )
+            if (adminOpen && admin != null) {
+                admin.DateDialog(onChanged = todayViewModel::refreshDate, onDismiss = { adminOpen = false })
+            }
         }
         composable(HISTORY_ROUTE, arguments = listOf(navArgument(HABIT_ID) { type = NavType.LongType })) { entry ->
             val habitId = entry.arguments?.getLong(HABIT_ID) ?: NO_ID
@@ -77,6 +88,7 @@ fun AppNavHost(repository: HabitRepository, todayViewModel: TodayViewModel, modi
                 onEdit = { if (resumed()) nav.navigate("$EDIT?$HABIT_ID=$habitId") },
                 onPreviousMonth = vm::previousMonth,
                 onNextMonth = vm::nextMonth,
+                onDayClick = admin?.let { t -> { day -> t.toggleDay(repository, habitId, day.date, day.done) } },
             )
         }
         composable(

@@ -3,6 +3,7 @@ package com.rishi.habits.ui.history
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.rishi.habits.AdminHook
 import com.rishi.habits.data.HabitEntity
 import com.rishi.habits.data.HabitRepository
 import com.rishi.habits.logic.CalendarDay
@@ -82,7 +83,7 @@ class HistoryViewModel(
     class Factory(
         private val repository: HabitRepository,
         private val habitId: Long,
-        private val today: () -> LocalDate = LocalDate::now,
+        private val today: () -> LocalDate = AdminHook::today,
         private val zone: ZoneId = ZoneId.systemDefault(),
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")

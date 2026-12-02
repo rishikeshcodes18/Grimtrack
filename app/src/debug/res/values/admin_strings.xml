@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="admin_title">Admin: test date</string>
+    <string name="admin_current">Today is %1$s</string>
+    <string name="admin_minus_day">-1 day</string>
+    <string name="admin_plus_day">+1 day</string>
+    <string name="admin_pick_date">Pick date</string>
+    <string name="admin_reset">Reset to real date</string>
+    <string name="admin_warning">Test on test habits only. Undo future ticks before resetting.</string>
+    <string name="admin_close">Close</string>
+    <string name="admin_pick_ok">OK</string>
+    <string name="admin_pick_cancel">Cancel</string>
+</resources>
