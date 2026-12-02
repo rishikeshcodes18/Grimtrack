@@ -8,7 +8,6 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -35,8 +34,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -106,6 +103,8 @@ import com.rishi.habits.logic.weekDays
 import com.rishi.habits.logic.weekdayMask
 import com.rishi.habits.ui.components.FireLayers
 import com.rishi.habits.ui.components.HabitIcons
+import com.rishi.habits.ui.components.FadeMenu
+import com.rishi.habits.ui.components.FadeMenuItem
 import com.rishi.habits.ui.components.PrimaryButton
 import com.rishi.habits.ui.history.formatMonthShort
 import com.rishi.habits.ui.theme.FireColors
@@ -249,24 +248,9 @@ fun TodayScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        // Raised surface + hairline, no shadow.
-                        DropdownMenu(
-                            expanded = menuOpen,
-                            onDismissRequest = { menuOpen = false },
-                            shape = RoundedCornerShape(8.dp),
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.add_habit)) },
-                                onClick = { menuOpen = false; onAdd() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.menu_settings)) },
-                                onClick = { menuOpen = false; onOpenSettings() },
-                            )
+                        FadeMenu(expanded = menuOpen, onDismiss = { menuOpen = false }) {
+                            FadeMenuItem(stringResource(R.string.add_habit), onClick = { menuOpen = false; onAdd() })
+                            FadeMenuItem(stringResource(R.string.menu_settings), onClick = { menuOpen = false; onOpenSettings() })
                         }
                     }
                 }

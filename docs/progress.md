@@ -165,3 +165,8 @@ Admin options (M3.3: debug test date dialog, mark past days) were removed on req
 - Restore: `git checkout admin-options -- app/src/debug app/src/main/java/com/rishi/habits/AdminHook.kt app/src/androidTest/java/com/rishi/habits/admin app/src/test/java/com/rishi/habits/AdminHookTest.kt app/src/testDebug`
 - Then re-add the hook lines by comparing with the tag: `git diff HEAD admin-options -- app/src/main` (AppContainer clock + rolloverHour, AppNavHost, HistoryScreen, HistoryViewModel, TodayScreen, TodayViewModel).
 - Run `./gradlew.bat test`, then `./gradlew.bat assembleDebug assembleRelease`. Note: in the tag, rollover hour lives in AdminHook.rolloverHour; after removal it is read from settings in the two view model Factories.
+
+## M4 review fixes
+- Settings DataStore: corruption handler (settingsDataStore in DataStoreSettingsRepository.kt, used by AppContainer) and IOException catch on reads; tests added. Flaky DataStoreSettingsRepositoryTest fixed (first scope cancelAndJoin before second store).
+- Menus: one FadeMenu/FadeMenuItem (ui/components/FadeMenu.kt), 180ms alpha fade with the one easing, none when system animations are off; used by Today overflow and the three Settings dropdowns. FadeMenuTest added (open, pick, back, edge). Outside tap not covered by a test (injected touch did not reach the popup); check by hand.
+- History week start: weekStart now in HistoryUiState, one source for cells and letters.

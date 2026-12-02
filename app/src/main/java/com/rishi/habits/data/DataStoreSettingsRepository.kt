@@ -1,6 +1,9 @@
 package com.rishi.habits.data
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -9,10 +12,13 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.runBlocking
+import java.io.File
+import java.io.IOException
 import java.time.DayOfWeek
 
 // Key names in one place.
@@ -22,6 +28,14 @@ object SettingsKeys {
     const val ROLLOVER_HOUR = "rollover_hour"
     const val HAPTICS = "haptics"
 }
+
+// A corrupt settings file is replaced by defaults instead of crashing.
+fun settingsDataStore(scope: CoroutineScope, produceFile: () -> File): DataStore<Preferences> =
+    PreferenceDataStoreFactory.create(
+        corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+        scope = scope,
+        produceFile = produceFile,
+    )
 
 // One blocking read at start (small file) so the first frame has the right theme and day, then a live state.
 class DataStoreSettingsRepository(
@@ -34,8 +48,11 @@ class DataStoreSettingsRepository(
     private val rollover = intPreferencesKey(SettingsKeys.ROLLOVER_HOUR)
     private val haptics = booleanPreferencesKey(SettingsKeys.HAPTICS)
 
-    override val settings: StateFlow<AppSettings> = store.data.map { it.toSettings() }
-        .stateIn(scope, SharingStarted.Eagerly, runBlocking { store.data.first().toSettings() })
+    // Read errors (IOException) give defaults; anything else is rethrown.
+    private val data = store.data.catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+
+    override val settings: StateFlow<AppSettings> = data.map { it.toSettings() }
+        .stateIn(scope, SharingStarted.Eagerly, runBlocking { data.first().toSettings() })
 
     override suspend fun update(transform: (AppSettings) -> AppSettings) {
         store.edit { prefs ->

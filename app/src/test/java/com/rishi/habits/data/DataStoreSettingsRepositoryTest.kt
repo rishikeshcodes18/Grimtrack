@@ -5,12 +5,20 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import java.io.IOException
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -46,12 +54,41 @@ class DataStoreSettingsRepositoryTest {
 
     @Test
     fun writeThenNewInstance_readsSameValues() = runBlocking {
-        val first = newRepo()
+        val (store1, scope1) = newStore()
         val changed = AppSettings(ThemeMode.DARK, DayOfWeek.SUNDAY, 3, false)
-        first.update { changed }
-        scopes.forEach { it.cancel() }
-        scopes.clear()
+        DataStoreSettingsRepository(store1, scope1).update { changed }
+        // Close the first DataStore (wait until it is really closed) before a second one opens the same file.
+        scope1.coroutineContext[Job]!!.cancelAndJoin()
         assertEquals(changed, newRepo().settings.value)
+    }
+
+    @Test
+    fun corruptFile_opensWithDefaults() {
+        file.writeBytes(byteArrayOf(0x7f, 0x01, -0x80, 0x55, 0x13, -0x01, 0x42))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scopes += it }
+        val store = settingsDataStore(scope) { file }
+        assertEquals(AppSettings(), DataStoreSettingsRepository(store, scope).settings.value)
+    }
+
+    private fun failingStore(error: Throwable) = object : DataStore<Preferences> {
+        override val data: Flow<Preferences> = flow { throw error }
+        override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
+            throw UnsupportedOperationException()
+    }
+
+    @Test
+    fun ioErrorOnRead_givesDefaults() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scopes += it }
+        val repo = DataStoreSettingsRepository(failingStore(IOException("disk")), scope)
+        assertEquals(AppSettings(), repo.settings.value)
+    }
+
+    @Test
+    fun otherErrorOnRead_isRethrown() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scopes += it }
+        assertThrows(IllegalStateException::class.java) {
+            DataStoreSettingsRepository(failingStore(IllegalStateException("bug")), scope)
+        }
     }
 
     @Test

@@ -1,7 +1,6 @@
 package com.rishi.habits.ui.settings
 
 import android.content.res.Configuration
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,9 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,7 +32,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
@@ -44,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import com.rishi.habits.R
 import com.rishi.habits.data.AppSettings
 import com.rishi.habits.data.ThemeMode
+import com.rishi.habits.ui.components.FadeMenu
+import com.rishi.habits.ui.components.FadeMenuItem
 import com.rishi.habits.ui.theme.GrimTrackTheme
 import java.time.DayOfWeek
 
@@ -166,26 +163,9 @@ private fun DropdownRow(label: String, options: List<String>, selected: Int, onS
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            DropdownMenu(
-                expanded = open,
-                onDismissRequest = { open = false },
-                shape = RoundedCornerShape(8.dp),
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            ) {
+            FadeMenu(expanded = open, onDismiss = { open = false }) {
                 options.forEachIndexed { index, option ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = option,
-                                color = if (index == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            )
-                        },
-                        onClick = { open = false; onSelect(index) },
-                        modifier = Modifier.semantics { this.selected = index == selected },
-                    )
+                    FadeMenuItem(option, selected = index == selected, onClick = { open = false; onSelect(index) })
                 }
             }
         }
