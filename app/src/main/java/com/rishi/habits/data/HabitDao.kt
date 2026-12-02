@@ -47,4 +47,8 @@ interface HabitDao {
 
     @Query("SELECT * FROM ${Logs.TABLE} WHERE ${Logs.DATE} = :date AND ${Logs.STATUS} = '${Status.DONE}'")
     fun observeDoneLogsForDate(date: Long): Flow<List<HabitLogEntity>>
+
+    // All done logs of every habit, one flow for the whole Today list.
+    @Query("SELECT * FROM ${Logs.TABLE} WHERE ${Logs.STATUS} = '${Status.DONE}' ORDER BY ${Logs.DATE}")
+    fun observeDoneLogs(): Flow<List<HabitLogEntity>>
 }

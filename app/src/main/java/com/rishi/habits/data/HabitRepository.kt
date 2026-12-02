@@ -3,11 +3,13 @@ package com.rishi.habits.data
 import com.rishi.habits.logic.FreqType
 import com.rishi.habits.logic.Streak
 import com.rishi.habits.logic.StreakCalculator
+import com.rishi.habits.logic.firstDayOf
 import com.rishi.habits.logic.isDueOn
 import com.rishi.habits.provider.HabitContract.Status
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.time.LocalDate
+import java.time.ZoneId
 
 // Every write sets updated_at = clock() and synced = false.
 class HabitRepository(
@@ -17,13 +19,19 @@ class HabitRepository(
 
     fun observeActiveHabits(): Flow<List<HabitEntity>> = dao.observeActiveHabits()
 
-    // Active habits due that day, or already done that day, with their done state.
+    // Active habits due that day, or already done that day, with their done state and done days.
+    // Two flows for the whole list, not one per habit.
     fun observeToday(date: LocalDate): Flow<List<TodayHabit>> =
-        combine(dao.observeActiveHabits(), dao.observeDoneLogsForDate(date.toEpochDay())) { habits, logs ->
-            val doneIds = logs.map { it.habitId }.toSet()
-            habits
-                .filter { it.id in doneIds || isDueOn(FreqType.fromDb(it.freqType), it.freqDays, date) }
-                .map { TodayHabit(it, it.id in doneIds) }
+        combine(dao.observeActiveHabits(), dao.observeDoneLogs()) { habits, logs ->
+            val doneByHabit = logs.groupBy({ it.habitId }, { LocalDate.ofEpochDay(it.date) })
+                .mapValues { it.value.toSet() }
+            habits.mapNotNull { habit ->
+                val doneDates = doneByHabit[habit.id].orEmpty()
+                val done = date in doneDates
+                if (done || isDueOn(FreqType.fromDb(habit.freqType), habit.freqDays, date)) {
+                    TodayHabit(habit, done, doneDates)
+                } else null
+            }
         }
 
     // Null when the habit does not exist (unknown id or deleted).
@@ -57,11 +65,13 @@ class HabitRepository(
 
     suspend fun undoDone(habitId: Long, date: LocalDate) = dao.deleteLog(habitId, date.toEpochDay())
 
-    suspend fun streakFor(habitId: Long, today: LocalDate): Streak {
+    // Same firstDay rule as Today and History (created day in zone or earliest done).
+    suspend fun streakFor(habitId: Long, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Streak {
         val habit = dao.getHabitById(habitId) ?: return Streak(0, 0)
         val doneDates = dao.getLogsForHabit(habitId)
             .filter { it.status == Status.DONE }
             .map { LocalDate.ofEpochDay(it.date) }
-        return StreakCalculator.calculate(FreqType.fromDb(habit.freqType), habit.freqDays, doneDates, today)
+        val firstDay = firstDayOf(habit.createdAt, doneDates, zone)
+        return StreakCalculator.calculate(FreqType.fromDb(habit.freqType), habit.freqDays, doneDates, today, firstDay)
     }
 }

@@ -27,6 +27,7 @@ import org.junit.runner.RunWith
 import java.time.DayOfWeek.MONDAY
 import java.time.DayOfWeek.WEDNESDAY
 import java.time.LocalDate
+import java.time.ZoneId
 
 @RunWith(AndroidJUnit4::class)
 class HabitRepositoryTest {
@@ -123,6 +124,18 @@ class HabitRepositoryTest {
         assertEquals(Streak(1, 1), repo.streakFor(id, today))
     }
 
+    // Created Sun 13 Dec (UTC): partial first week, ignored for the streak even with a tick,
+    // like Today and History (firstDay = created day).
+    @Test
+    fun streakFor_perWeekCreatedMidWeek_partialFirstWeekIgnored() = runTest {
+        val utc = ZoneId.of("UTC")
+        val sunday = LocalDate.of(2026, 12, 13)
+        now = sunday.atTime(10, 0).atZone(utc).toInstant().toEpochMilli()
+        val id = repo.addHabit(newHabit().copy(freqType = FreqType.X_PER_WEEK.dbValue, freqDays = 3))
+        repo.markDone(id, sunday)
+        assertEquals(Streak(0, 0), repo.streakFor(id, LocalDate.of(2026, 12, 14), utc))
+    }
+
     @Test
     fun observeToday_doneHabitFlaggedOthersNot() = runTest {
         val walk = repo.addHabit(newHabit())
@@ -198,5 +211,20 @@ class HabitRepositoryTest {
         assertEquals(id, repo.observeHistory(id).first()?.habit?.id)
         repo.deleteHabit(repo.getHabit(id)!!)
         assertNull(repo.observeHistory(id).first())
+    }
+
+    @Test
+    fun observeToday_doneDatesPerHabit_skipAndOtherHabitsExcluded() = runTest {
+        val walk = repo.addHabit(newHabit())
+        val read = repo.addHabit(newHabit().copy(name = "Read"))
+        repo.markDone(walk, today.minusDays(3))
+        repo.markDone(walk, today)
+        repo.markDone(read, today.minusDays(1))
+        db.habitDao().insertLog(
+            HabitLogEntity(habitId = walk, date = today.minusDays(2).toEpochDay(), status = Status.SKIP, updatedAt = now)
+        )
+        val rows = repo.observeToday(today).first().associateBy { it.habit.id }
+        assertEquals(setOf(today.minusDays(3), today), rows.getValue(walk).doneDates)
+        assertEquals(setOf(today.minusDays(1)), rows.getValue(read).doneDates)
     }
 }

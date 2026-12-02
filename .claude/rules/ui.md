@@ -14,7 +14,7 @@ Goal: no AI-looking UI. Quiet chrome; color and craft only in 1-2 content moment
 - Character: stark, steady, a little dry
 - World: chalk tally marks on a dark slate
 - Moments: the streak figure and the history calendar
-- Signature: a done day is one slanted tally stroke, in the calendar and on the done button only
+- Signature: a done day is a tick, on the done button and in the calendar
 
 ## Process for any look change
 1. Audit the screen against these rules, one line per problem with its file
@@ -62,6 +62,8 @@ Goal: no AI-looking UI. Quiet chrome; color and craft only in 1-2 content moment
 - Radius (dp): tags 4-6, buttons/inputs/rows 8-10, cards 12-16, sheets 16-20. Inner = outer - padding, min 4. Buttons are not full pills
 - Streak = label, big figure, "best 31". No sparklines, icons or decoration added
 - Owner approved (M3): History streak block shows the Material Symbols local_fire_department icon above the figure, outer flame in orange (#FF7A00 / #C2410C), inner flame in yellow (#FFF01F / #876400), same for every habit; the figure is solid orange too. Fire and figure are muted grey at 0. One gentle flicker loop on the fire only (graphicsLayer scale 1.0-1.06 + alpha, 1200ms), off when system animations are off. Nowhere else
+- Owner approved (M3.1): each Today row is a card (r12) with a streak badge top-right above the done button: the M3 two-layer fire at 16dp (same colours, no animation) and the current streak figure 14sp tnum weight 500 in fire orange, both muted grey at 0. Below the name a heatmap of the current calendar month, Monday first, 4-6 rows, with a narrow weekday letter row above it (12sp, muted): 12dp cells, 4dp gap, r4; done = habit shade (>= 3:1 on card), due not done (past and today) = faint grey (#3A3A3D / #D4D4D8), future due = 1dp faint grey outline, unscheduled day of a Some days habit = thin X in muted grey, outside the month and before the habit's first day = empty. No intensity, labels beyond the letters, or motion. Rows grow past 56/72dp for this. Nowhere else
+- Owner approved (M3.1 completion ring): on each Today card, right of the heatmap and centred on it, one static ring 72dp, 6dp stroke, round caps: arc in the habit shade (>= 3:1 on card and track) for done/live since the habit started, rest a faint grey track (#3A3A3D / #D4D4D8); inside "60%" 16sp weight 500 tnum in primary text and "3/5" 12sp tnum muted under it; "0%" and "0/0" with no arc when nothing counts yet. No other rings or bars, no colour change by value, no motion. Nowhere else
 - Calendar: accent only on done days, everything else in neutral steps
 - Active state = small surface step + hairline. Pressed and focus states visible, inside the palette
 - No illustrations or generated images in MVP. Empty state = one line of text + the add button

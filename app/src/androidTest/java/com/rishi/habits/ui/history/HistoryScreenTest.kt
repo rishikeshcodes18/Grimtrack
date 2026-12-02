@@ -1,5 +1,7 @@
 package com.rishi.habits.ui.history
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsEnabled
@@ -17,6 +19,7 @@ import com.rishi.habits.logic.FreqType
 import com.rishi.habits.logic.Streak
 import com.rishi.habits.logic.calendarDays
 import com.rishi.habits.ui.theme.GrimTrackTheme
+import com.rishi.habits.ui.theme.HabitPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -26,6 +29,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
 class HistoryScreenTest {
@@ -161,5 +165,27 @@ class HistoryScreenTest {
         compose.onNodeWithContentDescription("Back").performClick()
         assertEquals(1, edits)
         assertEquals(1, backs)
+    }
+
+    // Done day: tick in the habit colour sits below the day number, so no pixel row holds both.
+    @Test
+    fun doneDay_tickBelowNumber() {
+        var shade = Color.Unspecified
+        var number = Color.Unspecified
+        compose.setContent {
+            GrimTrackTheme {
+                shade = HabitPalette.shade(0)
+                number = MaterialTheme.colorScheme.onSurface
+                HistoryScreen(state(), false, {}, {}, {}, {})
+            }
+        }
+        val image = compose.onNodeWithContentDescription("${dayName(today)}, today, done").captureToImage().toPixelMap()
+        fun close(a: Color, b: Color) =
+            maxOf(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue)) < 0.06f
+        val tickRows = (0 until image.height).filter { y -> (0 until image.width).any { close(image[it, y], shade) } }
+        val numberRows = (0 until image.height).filter { y -> (0 until image.width).any { close(image[it, y], number) } }
+        assertTrue("no tick", tickRows.isNotEmpty())
+        assertTrue("no number", numberRows.isNotEmpty())
+        assertTrue("number rows $numberRows, tick rows $tickRows", numberRows.max() < tickRows.min())
     }
 }

@@ -10,12 +10,12 @@ import com.rishi.habits.logic.FreqType
 import com.rishi.habits.logic.Streak
 import com.rishi.habits.logic.StreakCalculator
 import com.rishi.habits.logic.calendarDays
+import com.rishi.habits.logic.firstDayOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -52,13 +52,12 @@ class HistoryViewModel(
         }
         val habit = history.habit
         val freqType = FreqType.fromDb(habit.freqType)
-        val created = Instant.ofEpochMilli(habit.createdAt).atZone(zone).toLocalDate()
-        val firstDay = (history.doneDates + created).min()
+        val firstDay = firstDayOf(habit.createdAt, history.doneDates, zone)
         val firstMonth = minOf(YearMonth.from(firstDay), thisMonth)
         val shown = (wanted ?: thisMonth).coerceIn(firstMonth, thisMonth)
         HistoryUiState(
             habit = habit,
-            streak = StreakCalculator.calculate(freqType, habit.freqDays, history.doneDates, day),
+            streak = StreakCalculator.calculate(freqType, habit.freqDays, history.doneDates, day, firstDay),
             month = shown,
             days = calendarDays(shown, history.doneDates, freqType, habit.freqDays, firstDay, day),
             canGoBack = shown > firstMonth,

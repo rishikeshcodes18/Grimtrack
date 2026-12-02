@@ -19,6 +19,9 @@ class FakeHabitDao : HabitDao {
     var insertLogGate: CompletableDeferred<Unit>? = null
     var insertHabitCalls = 0
     var insertHabitGate: CompletableDeferred<Unit>? = null
+    // Tests: count log flows opened (Today must not open one per habit).
+    var observeDoneLogsCalls = 0
+    var observeLogsForHabitCalls = 0
 
     override suspend fun insertHabit(habit: HabitEntity): Long {
         insertHabitCalls++
@@ -58,12 +61,19 @@ class FakeHabitDao : HabitDao {
         logs.value = logs.value.filterNot { it.habitId == habitId && it.date == date }
     }
 
-    override fun observeLogsForHabit(habitId: Long): Flow<List<HabitLogEntity>> =
-        logs.map { list -> list.filter { it.habitId == habitId }.sortedBy { it.date } }
+    override fun observeLogsForHabit(habitId: Long): Flow<List<HabitLogEntity>> {
+        observeLogsForHabitCalls++
+        return logs.map { list -> list.filter { it.habitId == habitId }.sortedBy { it.date } }
+    }
 
     override suspend fun getLogsForHabit(habitId: Long): List<HabitLogEntity> =
         logs.value.filter { it.habitId == habitId }.sortedBy { it.date }
 
     override fun observeDoneLogsForDate(date: Long): Flow<List<HabitLogEntity>> =
         logs.map { list -> list.filter { it.date == date && it.status == Status.DONE } }
+
+    override fun observeDoneLogs(): Flow<List<HabitLogEntity>> {
+        observeDoneLogsCalls++
+        return logs.map { list -> list.filter { it.status == Status.DONE }.sortedBy { it.date } }
+    }
 }

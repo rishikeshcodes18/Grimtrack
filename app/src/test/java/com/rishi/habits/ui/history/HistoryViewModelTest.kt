@@ -234,4 +234,15 @@ class HistoryViewModelTest {
         assertFalse(days.getValue(LocalDate.of(2026, 11, 1)).inRange)
         assertTrue(days.getValue(LocalDate.of(2026, 11, 2)).inRange)
     }
+
+    // Same first-week rule as Today: created Sun 13 Dec, partial week adds nothing.
+    @Test
+    fun perWeek_createdSunday_streakMatchesToday() = runTest(dispatcher) {
+        now = millis(LocalDate.of(2026, 12, 13))
+        val id = addHabit(FreqType.X_PER_WEEK, 3)
+        repo.markDone(id, LocalDate.of(2026, 12, 13))
+        val vm = newViewModel(id, clock = { LocalDate.of(2026, 12, 14) })
+        advanceUntilIdle()
+        assertEquals(0, vm.state.value.streak.current)
+    }
 }

@@ -4,7 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.rishi.habits.data.HabitRepository
+import com.rishi.habits.data.HabitEntity
 import com.rishi.habits.data.TodayHabit
+import com.rishi.habits.logic.Completion
+import com.rishi.habits.logic.FreqType
+import com.rishi.habits.logic.HeatCell
+import com.rishi.habits.logic.StreakCalculator
+import com.rishi.habits.logic.completion
+import com.rishi.habits.logic.firstDayOf
+import com.rishi.habits.logic.heatmap
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -14,12 +22,24 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.ZoneId
+
+// One Today row: current streak (weeks when inWeeks), the current month heatmap and all-time completion.
+data class TodayRow(
+    val habit: HabitEntity,
+    val done: Boolean,
+    val streak: Int = 0,
+    val inWeeks: Boolean = false,
+    val heatmap: List<HeatCell> = emptyList(),
+    val completion: Completion = Completion(0, 0),
+)
 
 // loading: true until the first list arrives, so the empty text does not flash.
-data class TodayUiState(val date: LocalDate, val habits: List<TodayHabit>, val loading: Boolean = false)
+data class TodayUiState(val date: LocalDate, val habits: List<TodayRow>, val loading: Boolean = false)
 
 class TodayViewModel(
     private val repository: HabitRepository,
+    private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     private val today: () -> LocalDate,
 ) : ViewModel() {
 
@@ -27,8 +47,23 @@ class TodayViewModel(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<TodayUiState> = date
-        .flatMapLatest { day -> repository.observeToday(day).map { TodayUiState(day, it) } }
+        .flatMapLatest { day -> repository.observeToday(day).map { list -> TodayUiState(day, list.map { toRow(it, day) }) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), TodayUiState(date.value, emptyList(), loading = true))
+
+    // firstDay = created day in zone or earliest done, same rule as History.
+    private fun toRow(item: TodayHabit, day: LocalDate): TodayRow {
+        val habit = item.habit
+        val freqType = FreqType.fromDb(habit.freqType)
+        val firstDay = firstDayOf(habit.createdAt, item.doneDates, zone())
+        return TodayRow(
+            habit = habit,
+            done = item.done,
+            streak = StreakCalculator.calculate(freqType, habit.freqDays, item.doneDates, day, firstDay).current,
+            inWeeks = freqType == FreqType.X_PER_WEEK,
+            heatmap = heatmap(freqType, habit.freqDays, item.doneDates, firstDay, day),
+            completion = completion(freqType, habit.freqDays, item.doneDates, firstDay, day),
+        )
+    }
 
     // Habit ids with a write in flight. Main thread only.
     private val pending = mutableSetOf<Long>()
@@ -60,10 +95,11 @@ class TodayViewModel(
 
     class Factory(
         private val repository: HabitRepository,
+        private val zone: () -> ZoneId = { ZoneId.systemDefault() },
         private val today: () -> LocalDate = LocalDate::now,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            TodayViewModel(repository, today) as T
+            TodayViewModel(repository, zone, today) as T
     }
 }

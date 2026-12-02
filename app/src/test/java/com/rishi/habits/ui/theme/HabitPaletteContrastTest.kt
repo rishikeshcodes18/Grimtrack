@@ -173,4 +173,41 @@ class HabitPaletteContrastTest {
                 fireBelow(false, mapOf("light raised" to LightRaised, "light card" to LightCard), listOf(LightTextMuted), 3.0)
         assertTrue("Below 3:1: $failures", failures.isEmpty())
     }
+
+    // Today heatmap (M3.1): due-not-done grey is faint on purpose, but must be visible on the card.
+    @Test
+    fun heatDueGrey_visibleOnCard() {
+        val failures =
+            fireBelow(true, mapOf("dark card" to DarkCard), listOf(HeatDueDark), 1.4) +
+                fireBelow(false, mapOf("light card" to LightCard), listOf(HeatDueLight), 1.4)
+        assertTrue("Below 1.4:1: $failures", failures.isEmpty())
+    }
+
+    // Done cells carry the meaning: >= 3:1 on the card and on the due grey next to them.
+    @Test
+    fun heatDone_everyShade_atLeast3to1_onCardAndDueGrey() {
+        val darkShades = HabitPalette.colors.map { HabitPalette.resolve(it, true) }
+        val lightShades = HabitPalette.colors.map { HabitPalette.resolve(it, false) }
+        val failures =
+            fireBelow(true, mapOf("dark card" to DarkCard, "dark due grey" to HeatDueDark), darkShades, 3.0) +
+                fireBelow(false, mapOf("light card" to LightCard, "light due grey" to HeatDueLight), lightShades, 3.0)
+        assertTrue("Below 3:1: $failures", failures.isEmpty())
+    }
+
+    // Today badge figure is small text (14sp): >= 4.5:1 on the card, live and muted.
+    @Test
+    fun streakBadgeFigure_atLeast4_5to1_onCard() {
+        val failures =
+            fireBelow(true, mapOf("dark card" to DarkCard), listOf(FireColors.outer(true), DarkTextMuted), 4.5) +
+                fireBelow(false, mapOf("light card" to LightCard), listOf(FireColors.outer(false), LightTextMuted), 4.5)
+        assertTrue("Below 4.5:1: $failures", failures.isEmpty())
+    }
+
+    // Ring percent is 16sp text in onSurface: >= 4.5:1 on the card.
+    @Test
+    fun completionPercent_onSurface_atLeast4_5to1_onCard() {
+        val dark = contrast(DarkText.toArgb(), DarkCard.toArgb())
+        val light = contrast(LightText.toArgb(), LightCard.toArgb())
+        assertTrue("dark $dark, light $light", dark >= 4.5 && light >= 4.5)
+    }
 }

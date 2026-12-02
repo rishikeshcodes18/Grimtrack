@@ -11,6 +11,7 @@ object StreakCalculator {
     /**
      * daily: unit is a day. weekdays: unit is a scheduled day (freqDays = bitmask).
      * x_per_week: unit is a Monday-start week with at least freqDays done days.
+     * firstDay (optional): x_per_week partial first week (created after Monday) is skipped, never breaks.
      * The unit holding today never breaks the streak while it is not met yet.
      */
     fun calculate(
@@ -18,6 +19,7 @@ object StreakCalculator {
         freqDays: Int,
         doneDates: Collection<LocalDate>,
         today: LocalDate,
+        firstDay: LocalDate? = null,
     ): Streak {
         if (freqType == FreqType.X_PER_WEEK) {
             require(freqDays in 1..7) { "freqDays must be 1..7, was $freqDays" }
@@ -33,8 +35,9 @@ object StreakCalculator {
             ) { it in done }
             FreqType.X_PER_WEEK -> {
                 val doneByWeek = done.groupingBy { weekStart(it) }.eachCount()
+                val partialWeek = firstDay?.takeIf { isPartialFirstWeek(it) }?.let { weekStart(it) }
                 val weeks = generateSequence(weekStart(first)) { it.plusWeeks(1) }
-                    .takeWhile { !it.isAfter(today) }.toList()
+                    .takeWhile { !it.isAfter(today) }.filter { it != partialWeek }.toList()
                 countRuns(weeks, weekStart(today)) { (doneByWeek[it] ?: 0) >= freqDays }
             }
         }

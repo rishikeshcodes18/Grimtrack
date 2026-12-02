@@ -55,6 +55,7 @@ import com.rishi.habits.logic.FreqType
 import com.rishi.habits.logic.Streak
 import com.rishi.habits.logic.calendarDays
 import com.rishi.habits.logic.flameAnimates
+import com.rishi.habits.ui.components.FireLayers
 import com.rishi.habits.ui.theme.FireColors
 import com.rishi.habits.ui.theme.GrimTrackTheme
 import com.rishi.habits.ui.theme.HabitPalette
@@ -183,10 +184,7 @@ private fun Fire(outer: Color, inner: Color, animate: Boolean) {
             transformOrigin = TransformOrigin(0.5f, 1f)
         }
     }
-    Box(layer) {
-        Icon(painterResource(R.drawable.ic_fire_outer), null, Modifier.fillMaxSize(), tint = outer)
-        Icon(painterResource(R.drawable.ic_fire_inner), null, Modifier.fillMaxSize(), tint = inner)
-    }
+    FireLayers(outer, inner, layer)
 }
 
 @Composable
@@ -280,13 +278,18 @@ private fun DayCell(day: CalendarDay, habitColor: Color, dayFormat: DateTimeForm
             .clearAndSetSemantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
+        // Done: number at the top, tick at the bottom so they do not overlap.
         Text(
             text = day.date.dayOfMonth.toString(),
             style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
             color = numberColor,
+            modifier = if (day.done) Modifier.align(Alignment.TopCenter) else Modifier,
         )
         if (day.done) {
-            Icon(painterResource(R.drawable.ic_tally_stroke), null, Modifier.size(24.dp), tint = habitColor)
+            Icon(
+                painterResource(R.drawable.ic_check), null,
+                Modifier.size(24.dp).align(Alignment.BottomCenter), tint = habitColor,
+            )
         }
     }
 }

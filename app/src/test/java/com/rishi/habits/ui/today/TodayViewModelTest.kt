@@ -3,7 +3,9 @@ package com.rishi.habits.ui.today
 import com.rishi.habits.data.FakeHabitDao
 import com.rishi.habits.data.HabitEntity
 import com.rishi.habits.data.HabitRepository
+import com.rishi.habits.logic.Completion
 import com.rishi.habits.logic.FreqType
+import com.rishi.habits.logic.HeatCell
 import com.rishi.habits.logic.weekdayMask
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +27,7 @@ import org.junit.Before
 import org.junit.Test
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.ZoneOffset
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodayViewModelTest {
@@ -239,5 +242,180 @@ class TodayViewModelTest {
             advanceUntilIdle()
             assertEquals(listOf("Swim"), vm.state.value.habits.map { it.habit.name })
         }
+    }
+
+    // M3.1: streak badge and month heatmap per row. Zone UTC. Dec 2026 grid: Dec d = index d.
+
+    private fun TestScope.newUtcViewModel() = TodayViewModel(repo, { ZoneOffset.UTC }) { today }.also { vm ->
+        backgroundScope.launch { vm.state.collect {} }
+    }
+
+    private fun epochMillis(date: LocalDate) = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+    private fun dec(day: Int) = LocalDate.of(2026, 12, day)
+
+    @Test
+    fun sevenSeededDays_rowStreakSeven_sevenDoneCells() = runTest(dispatcher) {
+        today = dec(15)
+        val id = repo.addHabit(habit("Walk"))
+        (9..15).forEach { repo.markDone(id, dec(it)) }
+        val vm = newUtcViewModel()
+        advanceUntilIdle()
+        val row = vm.state.value.habits.single()
+        assertEquals(7, row.streak)
+        (9..15).forEach { assertEquals("index $it", HeatCell.DONE, row.heatmap[it]) }
+        assertEquals(7, row.heatmap.count { it == HeatCell.DONE })
+    }
+
+    @Test
+    fun markDone_updatesStreakAndTodayCell() = runTest(dispatcher) {
+        today = dec(15)
+        val id = repo.addHabit(habit("Walk"))
+        repo.markDone(id, dec(14))
+        val vm = newUtcViewModel()
+        advanceUntilIdle()
+        assertEquals(HeatCell.DUE, vm.state.value.habits.single().heatmap[15])
+        assertEquals(1, vm.state.value.habits.single().streak)
+        vm.onToggle(id)
+        advanceUntilIdle()
+        assertEquals(HeatCell.DONE, vm.state.value.habits.single().heatmap[15])
+        assertEquals(2, vm.state.value.habits.single().streak)
+        vm.onToggle(id)
+        advanceUntilIdle()
+        assertEquals(HeatCell.DUE, vm.state.value.habits.single().heatmap[15])
+        assertEquals(1, vm.state.value.habits.single().streak)
+    }
+
+    @Test
+    fun perWeekRow_inWeeksTrue() = runTest(dispatcher) {
+        repo.addHabit(habit("Swim", freqType = FreqType.X_PER_WEEK, freqDays = 3))
+        repo.addHabit(habit("Walk"))
+        val vm = newUtcViewModel()
+        advanceUntilIdle()
+        assertEquals(listOf(true, false), vm.state.value.habits.map { it.inWeeks })
+    }
+
+    @Test
+    fun createdLate_heatmapEmptyBeforeCreatedDay() = runTest(dispatcher) {
+        today = dec(15)
+        dao.insertHabit(habit("Walk").copy(createdAt = epochMillis(dec(10))))
+        val vm = newUtcViewModel()
+        advanceUntilIdle()
+        val cells = vm.state.value.habits.single().heatmap
+        (0..9).forEach { assertEquals("index $it", HeatCell.EMPTY, cells[it]) }
+        assertEquals(HeatCell.DUE, cells[10])
+    }
+
+    @Test
+    fun refreshDate_firstOfNextMonth_resetsGrid() = runTest(dispatcher) {
+        today = dec(31)
+        val id = repo.addHabit(habit("Walk"))
+        repo.markDone(id, today)
+        val vm = newUtcViewModel()
+        advanceUntilIdle()
+        assertEquals(HeatCell.DONE, vm.state.value.habits.single().heatmap[31])
+        today = LocalDate.of(2027, 1, 1)
+        vm.refreshDate()
+        advanceUntilIdle()
+        val cells = vm.state.value.habits.single().heatmap
+        assertEquals(0, cells.count { it == HeatCell.DONE })
+        assertEquals(HeatCell.DUE, cells[4])
+    }
+
+    // Fix 7: 23:30 UTC on Dec 1 is Dec 2 at +05:30, so Dec 1 is before the first day.
+    @Test
+    fun createdLateUtc_firstDayIsNextDateInZone() = runTest(dispatcher) {
+        today = dec(3)
+        dao.insertHabit(habit("Walk").copy(createdAt = lateDec1Utc))
+        val vm = TodayViewModel(repo, { ZoneOffset.ofHoursMinutes(5, 30) }) { today }
+        backgroundScope.launch { vm.state.collect {} }
+        advanceUntilIdle()
+        val cells = vm.state.value.habits.single().heatmap
+        assertEquals(HeatCell.EMPTY, cells[1])
+        assertEquals(HeatCell.DUE, cells[2])
+    }
+
+    // Fix 8: last week 3 of 3, this week not started yet -> 1 week.
+    @Test
+    fun perWeekStreak_lastWeekThreeOfThree_thisWeekInProgress_isOneWeek() = runTest(dispatcher) {
+        val id = repo.addHabit(habit("Swim", freqType = FreqType.X_PER_WEEK, freqDays = 3))
+        listOf(23, 25, 27).forEach { repo.markDone(id, LocalDate.of(2026, 11, it)) }
+        val vm = newUtcViewModel()
+        advanceUntilIdle()
+        val row = vm.state.value.habits.single()
+        assertEquals(1, row.streak)
+        assertTrue(row.inWeeks)
+    }
+
+    // Fix 4: the zone is read on every mapping, not once.
+    @Test
+    fun zone_readEachTime() = runTest(dispatcher) {
+        today = dec(3)
+        var zone: java.time.ZoneId = ZoneOffset.UTC
+        dao.insertHabit(habit("Walk").copy(createdAt = lateDec1Utc))
+        val vm = TodayViewModel(repo, { zone }) { today }
+        backgroundScope.launch { vm.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(HeatCell.DUE, vm.state.value.habits.single().heatmap[1])
+        zone = ZoneOffset.ofHoursMinutes(5, 30)
+        today = dec(4)
+        vm.refreshDate()
+        advanceUntilIdle()
+        assertEquals(HeatCell.EMPTY, vm.state.value.habits.single().heatmap[1])
+    }
+
+    private val lateDec1Utc = LocalDate.of(2026, 12, 1).atTime(23, 30).toInstant(ZoneOffset.UTC).toEpochMilli()
+
+    @Test
+    fun oneLogsFlowForAllRows() = runTest(dispatcher) {
+        repo.addHabit(habit("Walk"))
+        repo.addHabit(habit("Read"))
+        repo.addHabit(habit("Swim"))
+        val vm = newUtcViewModel()
+        advanceUntilIdle()
+        assertEquals(3, vm.state.value.habits.size)
+        assertEquals(1, dao.observeDoneLogsCalls)
+        assertEquals(0, dao.observeLogsForHabitCalls)
+    }
+
+    // Completion: all-time done/live since the first day (created Dec 1 UTC).
+    private suspend fun addCreatedDec1(name: String = "Walk", freqType: FreqType = FreqType.DAILY, freqDays: Int = 0, created: LocalDate = dec(1)) =
+        dao.insertHabit(habit(name, freqType = freqType, freqDays = freqDays).copy(createdAt = epochMillis(created)))
+
+    @Test
+    fun row_completion_fromLogs() = runTest(dispatcher) {
+        today = dec(6)
+        val id = addCreatedDec1()
+        listOf(1, 2, 4).forEach { repo.markDone(id, dec(it)) }
+        val vm = newUtcViewModel()
+        advanceUntilIdle()
+        assertEquals(Completion(3, 5), vm.state.value.habits.single().completion)
+    }
+
+    @Test
+    fun toggleToday_completionUpOneOne_untickBack() = runTest(dispatcher) {
+        today = dec(6)
+        val id = addCreatedDec1()
+        listOf(1, 2, 4).forEach { repo.markDone(id, dec(it)) }
+        val vm = newUtcViewModel()
+        advanceUntilIdle()
+        vm.onToggle(id)
+        advanceUntilIdle()
+        assertEquals(Completion(4, 6), vm.state.value.habits.single().completion)
+        vm.onToggle(id)
+        advanceUntilIdle()
+        assertEquals(Completion(3, 5), vm.state.value.habits.single().completion)
+    }
+
+    @Test
+    fun perWeek_createdSunday_partialWeekStreakZero_completionCountsTick() = runTest(dispatcher) {
+        today = dec(14)
+        val id = addCreatedDec1(freqType = FreqType.X_PER_WEEK, freqDays = 3, created = dec(13))
+        repo.markDone(id, dec(13))
+        val vm = newUtcViewModel()
+        advanceUntilIdle()
+        val row = vm.state.value.habits.single()
+        assertEquals(0, row.streak)
+        assertEquals(Completion(1, 1), row.completion)
     }
 }

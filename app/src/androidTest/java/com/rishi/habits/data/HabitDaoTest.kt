@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.rishi.habits.provider.HabitContract.Status
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
@@ -121,5 +122,18 @@ class HabitDaoTest {
         dao.insertLog(log(other, 20_001L))
         dao.insertLog(log(id, 20_000L))
         assertEquals(listOf(20_000L, 20_002L), dao.getLogsForHabit(id).map { it.date })
+    }
+
+    @Test
+    fun observeDoneLogs_allHabits_doneOnly_dateOrder() = runTest {
+        val id = dao.insertHabit(habit())
+        val other = dao.insertHabit(habit("Other"))
+        dao.insertLog(log(id, 20_002L))
+        dao.insertLog(log(other, 20_001L))
+        dao.insertLog(log(id, 20_000L))
+        dao.insertLog(log(other, 20_003L).copy(status = Status.SKIP))
+        val logs = dao.observeDoneLogs().first()
+        assertEquals(listOf(20_000L, 20_001L, 20_002L), logs.map { it.date })
+        assertEquals(listOf(id, other, id), logs.map { it.habitId })
     }
 }

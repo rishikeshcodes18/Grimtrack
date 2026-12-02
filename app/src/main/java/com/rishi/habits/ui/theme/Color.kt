@@ -15,6 +15,7 @@ val DarkTextMuted = Color(0xFF85858B)
 val DarkHairline = DarkText.copy(alpha = 0.08f)
 val DarkAccent = Color(0xFFFF7A00)
 val DarkError = Color(0xFFE5484D)
+val HeatDueDark = Color(0xFF3A3A3D) // Today heatmap due-not-done cell (M3.1)
 
 // Light
 val LightBackground = Color(0xFFFAFAFA)
@@ -26,3 +27,4 @@ val LightTextMuted = Color(0xFF737373)
 val LightHairline = LightText.copy(alpha = 0.08f)
 val LightAccent = Color(0xFFC2410C)
 val LightError = Color(0xFFDC2626)
+val HeatDueLight = Color(0xFFD4D4D8) // Today heatmap due-not-done cell (M3.1)
