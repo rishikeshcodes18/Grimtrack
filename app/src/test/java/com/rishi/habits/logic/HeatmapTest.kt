@@ -1,5 +1,6 @@
 package com.rishi.habits.logic
 
+import com.rishi.habits.logic.HeatCell.BEFORE
 import com.rishi.habits.logic.HeatCell.DONE
 import com.rishi.habits.logic.HeatCell.DUE
 import com.rishi.habits.logic.HeatCell.EMPTY
@@ -30,12 +31,21 @@ class HeatmapTest {
         heatmap(FreqType.WEEKDAYS, monWedFri, done, firstDay, today)
 
     @Test
-    fun decemberGrid_35cells_mondayFirst_blanksOutsideMonth() {
+    fun decemberGrid_35cells_mondayFirst_dotBeforeFirst_blankAfterLast() {
         val cells = daily(today = dec(1))
         assertEquals(35, cells.size)
-        assertEquals(EMPTY, cells[0])
+        assertEquals(BEFORE, cells[0])
         (32..34).forEach { assertEquals("index $it", EMPTY, cells[it]) }
         assertEquals(DUE, cells[1])
+    }
+
+    @Test
+    fun dots_onlyBeforeFirstOfMonthOrFirstDay_neverAfterMonthEnd() {
+        val cells = daily(firstDay = dec(10))
+        assertEquals(10, cells.count { it == BEFORE })
+        assertEquals(3, cells.count { it == EMPTY })
+        assertTrue(cells.take(10).all { it == BEFORE })
+        assertTrue(cells.takeLast(3).all { it == EMPTY })
     }
 
     @Test
@@ -44,7 +54,7 @@ class HeatmapTest {
         val cells = heatmap(FreqType.DAILY, 0, setOf(aug1), longAgo, LocalDate.of(2026, 8, 10))
         assertEquals(42, cells.size)
         assertEquals(DONE, cells[5])
-        (0..4).forEach { assertEquals("index $it", EMPTY, cells[it]) }
+        (0..4).forEach { assertEquals("index $it", BEFORE, cells[it]) }
         // Aug 31 2026 = Mon, first cell of the 6th row; rest of that row blank.
         assertEquals(FUTURE, cells[35])
         (36..41).forEach { assertEquals("index $it", EMPTY, cells[it]) }
@@ -93,7 +103,7 @@ class HeatmapTest {
     @Test
     fun beforeFirstDay_empty_evenIfUnscheduled() {
         val cells = someDays(firstDay = dec(10))
-        (1..9).forEach { assertEquals("index $it", EMPTY, cells[it]) }
+        (1..9).forEach { assertEquals("index $it", BEFORE, cells[it]) }
         assertEquals(OFF, cells[10])
         assertEquals(DUE, cells[11])
     }

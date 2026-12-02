@@ -5,6 +5,8 @@ import com.rishi.habits.logic.Streak
 import com.rishi.habits.logic.StreakCalculator
 import com.rishi.habits.logic.firstDayOf
 import com.rishi.habits.logic.isDueOn
+import com.rishi.habits.logic.mergeOrder
+import com.rishi.habits.logic.renumber
 import com.rishi.habits.provider.HabitContract.Status
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -49,13 +51,32 @@ class HabitRepository(
 
     suspend fun addHabit(habit: HabitEntity): Long {
         val now = clock()
-        return dao.insertHabit(habit.copy(createdAt = now, updatedAt = now, synced = false))
+        return dao.insertHabit(habit.copy(createdAt = now, updatedAt = now, synced = false, sortOrder = dao.nextSortOrder()))
     }
 
     suspend fun updateHabit(habit: HabitEntity) =
         dao.updateHabit(habit.copy(updatedAt = clock(), synced = false))
 
     suspend fun deleteHabit(habit: HabitEntity) = dao.deleteHabit(habit)
+
+    // One batched delete, logs cascade. Empty = no call.
+    suspend fun deleteHabits(ids: Collection<Long>) {
+        if (ids.isNotEmpty()) dao.deleteHabits(ids.toList())
+    }
+
+    // Visible habits take the slots they held; hidden (not due today, archived) keep theirs.
+    // No change = no write.
+    suspend fun saveOrder(visibleInNewOrder: List<Long>) {
+        val all = dao.getAllHabitsOrdered()
+        val order = mergeOrder(all.map { it.id }, visibleInNewOrder)
+        val changes = renumber(all.associate { it.id to it.sortOrder }, order)
+        if (changes.isEmpty()) return
+        val now = clock()
+        dao.updateHabits(
+            all.filter { it.id in changes }
+                .map { it.copy(sortOrder = changes.getValue(it.id), updatedAt = now, synced = false) }
+        )
+    }
 
     suspend fun markDone(habitId: Long, date: LocalDate) {
         dao.insertLog(

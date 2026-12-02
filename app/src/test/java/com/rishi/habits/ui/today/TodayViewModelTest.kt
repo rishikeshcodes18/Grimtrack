@@ -302,7 +302,7 @@ class TodayViewModelTest {
         val vm = newUtcViewModel()
         advanceUntilIdle()
         val cells = vm.state.value.habits.single().heatmap
-        (0..9).forEach { assertEquals("index $it", HeatCell.EMPTY, cells[it]) }
+        (0..9).forEach { assertEquals("index $it", HeatCell.BEFORE, cells[it]) }
         assertEquals(HeatCell.DUE, cells[10])
     }
 
@@ -331,7 +331,7 @@ class TodayViewModelTest {
         backgroundScope.launch { vm.state.collect {} }
         advanceUntilIdle()
         val cells = vm.state.value.habits.single().heatmap
-        assertEquals(HeatCell.EMPTY, cells[1])
+        assertEquals(HeatCell.BEFORE, cells[1])
         assertEquals(HeatCell.DUE, cells[2])
     }
 
@@ -361,7 +361,7 @@ class TodayViewModelTest {
         today = dec(4)
         vm.refreshDate()
         advanceUntilIdle()
-        assertEquals(HeatCell.EMPTY, vm.state.value.habits.single().heatmap[1])
+        assertEquals(HeatCell.BEFORE, vm.state.value.habits.single().heatmap[1])
     }
 
     private val lateDec1Utc = LocalDate.of(2026, 12, 1).atTime(23, 30).toInstant(ZoneOffset.UTC).toEpochMilli()
@@ -417,5 +417,237 @@ class TodayViewModelTest {
         val row = vm.state.value.habits.single()
         assertEquals(0, row.streak)
         assertEquals(Completion(1, 1), row.completion)
+    }
+
+    // ---- M3.2: selection, delete many, reorder ----
+
+    private suspend fun TestScope.threeHabits(): Triple<TodayViewModel, List<Long>, FakeHabitDao> {
+        val ids = listOf("A", "B", "C").map { repo.addHabit(habit(it)) }
+        val vm = newViewModel()
+        advanceUntilIdle()
+        return Triple(vm, ids, dao)
+    }
+
+    private fun TodayViewModel.order() = state.value.habits.map { it.habit.id }
+
+    @Test
+    fun longPress_entersSelection_withThatCard() = runTest(dispatcher) {
+        val (vm, ids) = threeHabits()
+        assertFalse(vm.state.value.selecting)
+        vm.onLongPress(ids[1])
+        assertEquals(setOf(ids[1]), vm.state.value.selected)
+        assertTrue(vm.state.value.selecting)
+    }
+
+    @Test
+    fun selecting_tapTogglesCard_andLongPressToo() = runTest(dispatcher) {
+        val (vm, ids) = threeHabits()
+        vm.onLongPress(ids[0])
+        vm.onSelectToggle(ids[1])
+        assertEquals(setOf(ids[0], ids[1]), vm.state.value.selected)
+        vm.onSelectToggle(ids[1])
+        assertEquals(setOf(ids[0]), vm.state.value.selected)
+        vm.onLongPress(ids[2])
+        assertEquals(setOf(ids[0], ids[2]), vm.state.value.selected)
+        vm.onLongPress(ids[2])
+        assertEquals(setOf(ids[0]), vm.state.value.selected)
+    }
+
+    @Test
+    fun notSelecting_selectToggle_isIgnored() = runTest(dispatcher) {
+        val (vm, ids) = threeHabits()
+        vm.onSelectToggle(ids[0])
+        assertFalse(vm.state.value.selecting)
+    }
+
+    @Test
+    fun deselectLast_endsSelection() = runTest(dispatcher) {
+        val (vm, ids) = threeHabits()
+        vm.onLongPress(ids[0])
+        vm.onSelectToggle(ids[0])
+        assertFalse(vm.state.value.selecting)
+        assertTrue(vm.state.value.selected.isEmpty())
+    }
+
+    @Test
+    fun clearSelection_endsSelection() = runTest(dispatcher) {
+        val (vm, ids) = threeHabits()
+        vm.onLongPress(ids[0])
+        vm.onSelectToggle(ids[1])
+        vm.clearSelection()
+        assertFalse(vm.state.value.selecting)
+    }
+
+    @Test
+    fun onToggle_ignoredWhileSelecting() = runTest(dispatcher) {
+        val (vm, ids) = threeHabits()
+        vm.onLongPress(ids[0])
+        vm.onToggle(ids[1])
+        advanceUntilIdle()
+        assertTrue(dao.logs.value.isEmpty())
+        assertEquals(0, dao.insertLogCalls)
+    }
+
+    @Test
+    fun deleteSelected_oneBatchedCall_logsGone_selectionEnds() = runTest(dispatcher) {
+        val (vm, ids) = threeHabits()
+        ids.forEach { repo.markDone(it, today) }
+        vm.onLongPress(ids[0])
+        vm.onSelectToggle(ids[1])
+        vm.deleteSelected()
+        advanceUntilIdle()
+        assertEquals(1, dao.deleteHabitsCalls)
+        assertEquals(listOf(ids[2]), dao.habits.value.map { it.id })
+        assertEquals(listOf(ids[2]), dao.logs.value.map { it.habitId })
+        assertFalse(vm.state.value.selecting)
+        assertEquals(listOf(ids[2]), vm.order())
+    }
+
+    @Test
+    fun deleteSelected_doubleTap_oneCall() = runTest(dispatcher) {
+        val (vm, ids) = threeHabits()
+        dao.deleteHabitsGate = CompletableDeferred()
+        vm.onLongPress(ids[0])
+        vm.deleteSelected()
+        vm.deleteSelected()
+        dao.deleteHabitsGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, dao.deleteHabitsCalls)
+    }
+
+    @Test
+    fun deleteSelected_nothingSelected_noCall() = runTest(dispatcher) {
+        val (vm) = threeHabits()
+        vm.deleteSelected()
+        advanceUntilIdle()
+        assertEquals(0, dao.deleteHabitsCalls)
+    }
+
+    @Test
+    fun selection_prunedWhenRowLeavesList() = runTest(dispatcher) {
+        val (vm, ids) = threeHabits()
+        vm.onLongPress(ids[0])
+        vm.onSelectToggle(ids[1])
+        repo.deleteHabit(repo.getHabit(ids[0])!!)
+        advanceUntilIdle()
+        assertEquals(setOf(ids[1]), vm.state.value.selected)
+        repo.deleteHabit(repo.getHabit(ids[1])!!)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.selecting)
+    }
+
+    @Test
+    fun onMove_persistsSortOrder_updatedAtAndSyncedSet() = runTest(dispatcher) {
+        val (vm, ids) = threeHabits()
+        val (a, b, c) = ids
+        vm.onMove(listOf(c, a, b))
+        advanceUntilIdle()
+        assertEquals(listOf(c, a, b), vm.order())
+        val saved = dao.habits.value.associateBy { it.id }
+        assertEquals(listOf(0, 1, 2), listOf(c, a, b).map { saved.getValue(it).sortOrder })
+        assertTrue(listOf(a, b, c).all { saved.getValue(it).updatedAt == 1_000L && !saved.getValue(it).synced })
+    }
+
+    @Test
+    fun onMove_hiddenHabitKeepsSlot() = runTest(dispatcher) {
+        // today = Tue 1 Dec 2026: the Monday-only habit is not due, so it is hidden.
+        val a = repo.addHabit(habit("A"))
+        val hidden = repo.addHabit(habit("Mon", freqType = FreqType.WEEKDAYS, freqDays = weekdayMask(DayOfWeek.MONDAY)))
+        val b = repo.addHabit(habit("B"))
+        val vm = newViewModel()
+        advanceUntilIdle()
+        assertEquals(listOf(a, b), vm.order())
+        vm.onMove(listOf(b, a))
+        advanceUntilIdle()
+        assertEquals(listOf(b, a), vm.order())
+        assertEquals(listOf(b, hidden, a), dao.getAllHabitsOrdered().map { it.id })
+    }
+
+    @Test
+    fun onMove_noFlickerBackToOldOrder() = runTest(dispatcher) {
+        val (vm, ids) = threeHabits()
+        val (a, b, c) = ids
+        dao.updateHabitsGate = CompletableDeferred()
+        vm.onMove(listOf(b, a, c))
+        advanceUntilIdle()
+        assertEquals(listOf(b, a, c), vm.order())
+        dao.updateHabitsGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(b, a, c), vm.order())
+    }
+
+    @Test
+    fun onMove_ignoredWhileSelecting() = runTest(dispatcher) {
+        val (vm, ids) = threeHabits()
+        vm.onLongPress(ids[0])
+        vm.onMove(listOf(ids[2], ids[1], ids[0]))
+        vm.moveBy(ids[0], 1)
+        advanceUntilIdle()
+        assertEquals(0, dao.updateHabitsCalls)
+        assertEquals(ids, vm.order())
+    }
+
+    @Test
+    fun onMove_sameOrder_noWrite() = runTest(dispatcher) {
+        val (vm, ids) = threeHabits()
+        vm.onMove(ids)
+        advanceUntilIdle()
+        assertEquals(0, dao.updateHabitsCalls)
+    }
+
+    @Test
+    fun moveBy_up_down_edgesNoOp() = runTest(dispatcher) {
+        val (vm, ids) = threeHabits()
+        val (a, b, c) = ids
+        vm.moveBy(a, -1)
+        vm.moveBy(c, 1)
+        advanceUntilIdle()
+        assertEquals(0, dao.updateHabitsCalls)
+        vm.moveBy(b, -1)
+        advanceUntilIdle()
+        assertEquals(listOf(b, a, c), vm.order())
+        vm.moveBy(b, 1)
+        advanceUntilIdle()
+        assertEquals(listOf(a, b, c), vm.order())
+    }
+
+    @Test
+    fun addHabit_goesToBottom() = runTest(dispatcher) {
+        val (vm, ids) = threeHabits()
+        vm.onMove(listOf(ids[2], ids[1], ids[0]))
+        advanceUntilIdle()
+        val d = repo.addHabit(habit("D"))
+        advanceUntilIdle()
+        assertEquals(listOf(ids[2], ids[1], ids[0], d), vm.order())
+    }
+
+    @Test
+    fun selection_leavesAndReturns_notSelectedAgain() = runTest(dispatcher) {
+        val (vm, ids) = threeHabits()
+        vm.onLongPress(ids[0])
+        advanceUntilIdle()
+        val habit = repo.getHabit(ids[0])!!
+        repo.updateHabit(habit.copy(archived = true))
+        advanceUntilIdle()
+        assertFalse(vm.state.value.selecting)
+        repo.updateHabit(repo.getHabit(ids[0])!!.copy(archived = false))
+        advanceUntilIdle()
+        assertTrue(ids[0] in vm.order())
+        assertFalse(vm.state.value.selecting)
+        assertTrue(vm.state.value.selected.isEmpty())
+    }
+
+    @Test
+    fun onMove_saveFails_noCrash_orderKept() = runTest(dispatcher) {
+        val (vm, ids) = threeHabits()
+        dao.updateHabitsError = IllegalStateException("disk full")
+        vm.onMove(listOf(ids[2], ids[1], ids[0]))
+        advanceUntilIdle()
+        assertEquals(ids, vm.order())
+        // A later drop still works.
+        dao.updateHabitsError = null
+        vm.onMove(listOf(ids[1], ids[0], ids[2]))
+        advanceUntilIdle()
+        assertEquals(listOf(ids[1], ids[0], ids[2]), vm.order())
     }
 }

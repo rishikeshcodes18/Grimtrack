@@ -210,4 +210,12 @@ class HabitPaletteContrastTest {
         val light = contrast(LightText.toArgb(), LightCard.toArgb())
         assertTrue("dark $dark, light $light", dark >= 4.5 && light >= 4.5)
     }
+
+    // Selection tick (accent, 24dp icon) on the raised surface: >= 3:1.
+    @Test
+    fun selectionTick_accent_atLeast3to1_onRaised() {
+        val dark = contrast(DarkAccent.toArgb(), DarkRaised.toArgb())
+        val light = contrast(LightAccent.toArgb(), LightRaised.toArgb())
+        assertTrue("dark $dark, light $light", dark >= 3.0 && light >= 3.0)
+    }
 }

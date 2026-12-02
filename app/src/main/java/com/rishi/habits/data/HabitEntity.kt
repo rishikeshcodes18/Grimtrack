@@ -20,4 +20,6 @@ data class HabitEntity(
     @ColumnInfo(name = Habits.CREATED_AT) val createdAt: Long,
     @ColumnInfo(name = Habits.UPDATED_AT) val updatedAt: Long,
     @ColumnInfo(name = Habits.SYNCED) val synced: Boolean = false,
+    // Today list order. defaultValue must match MIGRATION_1_2.
+    @ColumnInfo(name = Habits.SORT_ORDER, defaultValue = "0") val sortOrder: Int = 0,
 )

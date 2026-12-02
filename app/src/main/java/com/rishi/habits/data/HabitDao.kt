@@ -29,8 +29,23 @@ interface HabitDao {
     @Query("SELECT * FROM ${Habits.TABLE} WHERE ${Habits.ID} = :id")
     fun observeHabitById(id: Long): Flow<HabitEntity?>
 
-    @Query("SELECT * FROM ${Habits.TABLE} WHERE ${Habits.ARCHIVED} = 0 ORDER BY ${Habits.CREATED_AT}")
+    @Query("SELECT * FROM ${Habits.TABLE} WHERE ${Habits.ARCHIVED} = 0 ORDER BY ${Habits.SORT_ORDER}, ${Habits.ID}")
     fun observeActiveHabits(): Flow<List<HabitEntity>>
+
+    // Archived included, for renumbering.
+    @Query("SELECT * FROM ${Habits.TABLE} ORDER BY ${Habits.SORT_ORDER}, ${Habits.ID}")
+    suspend fun getAllHabitsOrdered(): List<HabitEntity>
+
+    @Query("SELECT COALESCE(MAX(${Habits.SORT_ORDER}) + 1, 0) FROM ${Habits.TABLE}")
+    suspend fun nextSortOrder(): Int
+
+    // One statement; logs go by the FK cascade.
+    @Query("DELETE FROM ${Habits.TABLE} WHERE ${Habits.ID} IN (:ids)")
+    suspend fun deleteHabits(ids: List<Long>): Int
+
+    // Room runs a list update in one transaction: one invalidation.
+    @Update
+    suspend fun updateHabits(habits: List<HabitEntity>)
 
     // Ignore keeps the first log when the same day is marked twice.
     @Insert(onConflict = OnConflictStrategy.IGNORE)

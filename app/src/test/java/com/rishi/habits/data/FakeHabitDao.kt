@@ -22,6 +22,15 @@ class FakeHabitDao : HabitDao {
     // Tests: count log flows opened (Today must not open one per habit).
     var observeDoneLogsCalls = 0
     var observeLogsForHabitCalls = 0
+    // Tests: count batch writes; set a gate to hold updateHabits in flight.
+    var deleteHabitsCalls = 0
+    var updateHabitsCalls = 0
+    var updateHabitsGate: CompletableDeferred<Unit>? = null
+    var deleteHabitsGate: CompletableDeferred<Unit>? = null
+    // Tests: make updateHabits fail.
+    var updateHabitsError: Throwable? = null
+
+    private val order = compareBy<HabitEntity>({ it.sortOrder }, { it.id })
 
     override suspend fun insertHabit(habit: HabitEntity): Long {
         insertHabitCalls++
@@ -40,13 +49,34 @@ class FakeHabitDao : HabitDao {
         logs.value = logs.value.filterNot { it.habitId == habit.id }
     }
 
+    override suspend fun getAllHabitsOrdered(): List<HabitEntity> = habits.value.sortedWith(order)
+
+    override suspend fun nextSortOrder(): Int = (habits.value.maxOfOrNull { it.sortOrder } ?: -1) + 1
+
+    override suspend fun deleteHabits(ids: List<Long>): Int {
+        deleteHabitsCalls++
+        deleteHabitsGate?.await()
+        val before = habits.value.size
+        habits.value = habits.value.filterNot { it.id in ids }
+        logs.value = logs.value.filterNot { it.habitId in ids }
+        return before - habits.value.size
+    }
+
+    override suspend fun updateHabits(habits: List<HabitEntity>) {
+        updateHabitsCalls++
+        updateHabitsGate?.await()
+        updateHabitsError?.let { throw it }
+        val byId = habits.associateBy { it.id }
+        this.habits.value = this.habits.value.map { byId[it.id] ?: it }
+    }
+
     override suspend fun getHabitById(id: Long): HabitEntity? = habits.value.firstOrNull { it.id == id }
 
     override fun observeHabitById(id: Long): Flow<HabitEntity?> =
         habits.map { list -> list.firstOrNull { it.id == id } }
 
     override fun observeActiveHabits(): Flow<List<HabitEntity>> =
-        habits.map { list -> list.filterNot { it.archived }.sortedBy { it.createdAt } }
+        habits.map { list -> list.filterNot { it.archived }.sortedWith(order) }
 
     override suspend fun insertLog(log: HabitLogEntity): Long {
         insertLogCalls++

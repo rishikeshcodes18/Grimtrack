@@ -15,6 +15,7 @@ object HabitContract {
         const val TARGET_COUNT = "target_count"
         const val REMINDER_TIME = "reminder_time"
         const val ARCHIVED = "archived"
+        const val SORT_ORDER = "sort_order"
         const val CREATED_AT = "created_at"
         const val UPDATED_AT = "updated_at"
         const val SYNCED = "synced"

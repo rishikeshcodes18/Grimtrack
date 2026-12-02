@@ -47,6 +47,12 @@ fun AppNavHost(repository: HabitRepository, todayViewModel: TodayViewModel, modi
                 onToggle = todayViewModel::onToggle,
                 onAdd = { if (resumed()) nav.navigate(EDIT) },
                 onOpenHabit = { id -> if (resumed()) nav.navigate("$HISTORY/$id") },
+                onLongPress = todayViewModel::onLongPress,
+                onSelectToggle = todayViewModel::onSelectToggle,
+                onClearSelection = todayViewModel::clearSelection,
+                onDeleteSelected = todayViewModel::deleteSelected,
+                onMove = todayViewModel::onMove,
+                onMoveBy = todayViewModel::moveBy,
             )
         }
         composable(HISTORY_ROUTE, arguments = listOf(navArgument(HABIT_ID) { type = NavType.LongType })) { entry ->

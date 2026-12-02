@@ -155,4 +155,10 @@ class HabitFormTest {
         val back = form.copy(name = "Gym 2").applyTo(stored)
         assertEquals(stored.copy(name = "Gym 2"), back)
     }
+
+    @Test
+    fun applyTo_keepsSortOrder() {
+        val back = valid.copy(name = "Gym 2").applyTo(stored.copy(sortOrder = 5))
+        assertEquals(5, back.sortOrder)
+    }
 }

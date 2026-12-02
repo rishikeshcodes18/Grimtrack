@@ -87,6 +87,24 @@
         <item quantity="one">%1$d percent, %2$d of %3$d day</item>
         <item quantity="other">%1$d percent, %2$d of %3$d days</item>
     </plurals>
+    <plurals name="today_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="selection_close">Close selection</string>
+    <string name="selection_delete">Delete selected</string>
+    <plurals name="delete_many_title">
+        <item quantity="one">Delete %1$d habit?</item>
+        <item quantity="other">Delete %1$d habits?</item>
+    </plurals>
+    <plurals name="delete_many_text">
+        <item quantity="one">Its history is deleted too. This can\'t be undone</item>
+        <item quantity="other">Their history is deleted too. This can\'t be undone</item>
+    </plurals>
+    <string name="action_select">Select</string>
+    <string name="action_deselect">Deselect</string>
+    <string name="action_move_up">Move up</string>
+    <string name="action_move_down">Move down</string>
     <string name="month_previous">Previous month</string>
     <string name="month_next">Next month</string>
     <string name="calendar_day_done">%1$s, done</string>

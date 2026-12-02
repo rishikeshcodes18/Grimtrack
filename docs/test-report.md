@@ -1,21 +1,19 @@
-# Test report: M3.1 final (completion ring, review fixes, partial-first-week rule)
+# Test report: M3.2 final (select, delete many, reorder, month label and dots, review fixes)
 
-- Date: 2026-12-02
-- Device: CPH2691 (adb serial 19786a75, Android 17)
-- Overall result: PASS
+Date: 2026-12-02
+Result: PASS
 
-## Unit tests (`./gradlew.bat test --rerun-tasks`)
+## Commands
+- `./gradlew.bat test --rerun-tasks`: BUILD SUCCESSFUL
+- `./gradlew.bat connectedDebugAndroidTest` on CPH2691 (Android 17): BUILD SUCCESSFUL (app data wiped by the run, as accepted)
+- `./gradlew.bat installDebug`: BUILD SUCCESSFUL
 
-- Result: PASS, BUILD SUCCESSFUL
-- 180 tests, 0 failures, 0 errors, 0 skipped
-- Failures: none
+## Unit tests (app/build/test-results/testDebugUnitTest)
+- 215 tests, 0 failures, 0 errors, 0 skipped
 
-## Instrumented tests (`./gradlew.bat connectedDebugAndroidTest`)
+## Instrumented tests (app/build/outputs/androidTest-results/connected/debug/TEST-CPH2691 - 17.xml)
+- 112 tests, 0 failures, 0 errors, 0 skipped
+- Suites: ExampleInstrumentedTest 1, HabitDaoTest 12, HabitMigrationTest 4, HabitRepositoryTest 21, EditHabitScreenTest 11, HistoryDoneWhenTest 1, HistoryScreenTest 10, TodayDoneWhenTest 1, TodayScreenTest 49, TodaySelectReorderDoneWhenTest 2
 
-- Result: PASS, BUILD SUCCESSFUL
-- 74 tests, 0 failures, 0 errors, 0 skipped
-- Failures: none
-
-## Install (`./gradlew.bat installDebug`)
-
-- Result: PASS, installed on 1 device (CPH2691)
+## Failures
+None.

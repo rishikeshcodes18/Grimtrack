@@ -25,6 +25,9 @@ import com.rishi.habits.logic.FreqType
 import com.rishi.habits.logic.HeatCell
 import com.rishi.habits.logic.weekdayMask
 import com.rishi.habits.ui.theme.GrimTrackTheme
+import com.rishi.habits.ui.theme.HeatDueDark
+import com.rishi.habits.ui.theme.HeatDueLight
+import com.rishi.habits.ui.theme.LocalIsDarkTheme
 import com.rishi.habits.ui.theme.HabitPalette
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -84,11 +87,13 @@ class TodayDoneWhenTest {
         val vm = TodayViewModel(repo, { ZoneOffset.UTC }) { today }
         var gymShade = Color.Unspecified
         var outline = Color.Unspecified
+        var faint = Color.Unspecified
         compose.setContent {
             val state by vm.state.collectAsStateWithLifecycle()
             GrimTrackTheme {
                 gymShade = HabitPalette.shade(gymColor)
                 outline = MaterialTheme.colorScheme.outline
+                faint = if (LocalIsDarkTheme.current) HeatDueDark else HeatDueLight
                 TodayScreen(state, onToggle = {}, onAdd = {}, onOpenHabit = {})
             }
         }
@@ -135,6 +140,10 @@ class TodayDoneWhenTest {
         }
         assertClose(gymShade, centre(2))
         assertClose(outline, centre(1))
+        // Index 0 lies before the 1st: faint dot in the middle of the cell; its corner stays empty.
+        assertClose(faint, centre(0))
+        val corner = image[(1 * px).toInt(), (gridTop + 1 * px).toInt()]
+        assertTrue("corner $corner is still the dot colour", abs(faint.red - corner.red) > 0.02f || abs(faint.green - corner.green) > 0.02f || abs(faint.blue - corner.blue) > 0.02f)
     }
 
     private fun assertClose(expected: Color, actual: Color) {

@@ -227,4 +227,63 @@ class HabitRepositoryTest {
         assertEquals(setOf(today.minusDays(3), today), rows.getValue(walk).doneDates)
         assertEquals(setOf(today.minusDays(1)), rows.getValue(read).doneDates)
     }
+
+    @Test
+    fun addHabit_sortOrderMaxPlusOne() = runTest {
+        val a = repo.addHabit(newHabit())
+        val b = repo.addHabit(newHabit().copy(name = "Read"))
+        assertEquals(0, repo.getHabit(a)!!.sortOrder)
+        assertEquals(1, repo.getHabit(b)!!.sortOrder)
+    }
+
+    @Test
+    fun deleteHabits_logsGone() = runTest {
+        val a = repo.addHabit(newHabit())
+        val b = repo.addHabit(newHabit().copy(name = "Read"))
+        val c = repo.addHabit(newHabit().copy(name = "Run"))
+        listOf(a, b, c).forEach { repo.markDone(it, today) }
+        repo.deleteHabits(listOf(a, b))
+        assertNull(repo.getHabit(a))
+        assertNull(repo.getHabit(b))
+        assertTrue(db.habitDao().getLogsForHabit(a).isEmpty())
+        assertTrue(db.habitDao().getLogsForHabit(b).isEmpty())
+        assertEquals(1, db.habitDao().getLogsForHabit(c).size)
+    }
+
+    @Test
+    fun saveOrder_setsOrderUpdatedAtSynced_onlyChangedRows() = runTest {
+        val a = repo.addHabit(newHabit())
+        val b = repo.addHabit(newHabit().copy(name = "Read"))
+        val c = repo.addHabit(newHabit().copy(name = "Run"))
+        // Mark all synced so a changed row shows synced = false afterwards.
+        db.habitDao().getAllHabitsOrdered().forEach { db.habitDao().updateHabit(it.copy(synced = true)) }
+        now = 9_000L
+        repo.saveOrder(listOf(a, c, b))
+        assertEquals(listOf(a, c, b), db.habitDao().getAllHabitsOrdered().map { it.id })
+        val byId = db.habitDao().getAllHabitsOrdered().associateBy { it.id }
+        assertEquals(listOf(0, 1, 2), listOf(a, c, b).map { byId.getValue(it).sortOrder })
+        assertEquals(9_000L, byId.getValue(b).updatedAt)
+        assertEquals(9_000L, byId.getValue(c).updatedAt)
+        assertFalse(byId.getValue(b).synced)
+        assertFalse(byId.getValue(c).synced)
+        assertEquals(1_000L, byId.getValue(a).updatedAt)
+        assertTrue(byId.getValue(a).synced)
+    }
+
+    @Test
+    fun saveOrder_archivedKeepsSlot() = runTest {
+        val a = repo.addHabit(newHabit())
+        val old = repo.addHabit(newHabit().copy(name = "Old", archived = true))
+        val c = repo.addHabit(newHabit().copy(name = "Run"))
+        repo.saveOrder(listOf(c, a))
+        assertEquals(listOf(c, old, a), db.habitDao().getAllHabitsOrdered().map { it.id })
+    }
+
+    @Test
+    fun updateHabit_keepsSortOrder() = runTest {
+        repo.addHabit(newHabit())
+        val b = repo.addHabit(newHabit().copy(name = "Read"))
+        repo.updateHabit(repo.getHabit(b)!!.copy(name = "Reading"))
+        assertEquals(1, repo.getHabit(b)!!.sortOrder)
+    }
 }

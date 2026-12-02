@@ -17,12 +17,34 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.test.core.app.ApplicationProvider
 import com.rishi.habits.ui.theme.HabitPalette
+import com.rishi.habits.ui.history.formatMonthShort
 import java.time.DayOfWeek
+import java.time.YearMonth
 import java.time.format.TextStyle
 import kotlin.math.abs
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.test.espresso.Espresso
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.center
+import androidx.compose.ui.test.moveBy
+import androidx.compose.ui.test.up
+import androidx.compose.ui.test.down
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -82,7 +104,7 @@ class TodayScreenTest {
         done,
         streak,
         inWeeks,
-        List(cells) { if (it in 1..15) HeatCell.DUE else HeatCell.EMPTY },
+        List(cells) { if (it in 1..15) HeatCell.DUE else if (it == 0) HeatCell.BEFORE else HeatCell.EMPTY },
         completion,
     )
 
@@ -252,6 +274,20 @@ class TodayScreenTest {
     }
 
     @Test
+    fun heatmap_monthLabel_aboveLetters_leftAligned_sentenceCase() {
+        show(listOf(row(1, "Walk", false)))
+        val locale = ApplicationProvider.getApplicationContext<Context>().resources.configuration.locales[0]
+        val text = formatMonthShort(YearMonth.from(date), locale)
+        val label = compose.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed().getBoundsInRoot()
+        val map = compose.onNodeWithTag("heatmap", useUnmergedTree = true).getBoundsInRoot()
+        val letter = compose.onAllNodesWithText(mondayLetter(), useUnmergedTree = true)[0].getBoundsInRoot()
+        assertEquals(map.left.value, label.left.value, 0.5f)
+        assertEquals(map.top.value, label.top.value, 0.5f)
+        assertTrue("label ${label.bottom} above letters ${letter.top}", label.bottom <= letter.top)
+        assertTrue("sentence case: $text", text != text.uppercase())
+    }
+
+    @Test
     fun heatmap_sixWeekMonth_taller() {
         show(listOf(row(1, "Walk", false, cells = 42), row(2, "Read", false, cells = 35)))
         val maps = compose.onAllNodesWithTag("heatmap", useUnmergedTree = true)
@@ -364,7 +400,7 @@ class TodayScreenTest {
             hasAnyAncestor(hasTestTag("heatmap")) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
             useUnmergedTree = true,
         ).fetchSemanticsNodes()
-        assertEquals(7, letters.size)
+        assertEquals(8, letters.size) // month label + 7 letters
         letters.forEach { node ->
             val results = mutableListOf<TextLayoutResult>()
             node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
@@ -392,5 +428,316 @@ class TodayScreenTest {
         val leftArm = image[(18 * px).toInt(), (25 * px).toInt()]
         val diff = maxOf(abs(shade.red - leftArm.red), abs(shade.green - leftArm.green), abs(shade.blue - leftArm.blue))
         assertTrue("expected $shade at tick left arm, got $leftArm", diff < 0.06f)
+    }
+
+    // ---- M3.2: select, delete many, reorder ----
+
+    private class Calls {
+        val longPress = mutableListOf<Long>()
+        val selectToggle = mutableListOf<Long>()
+        var clear = 0
+        var delete = 0
+        val moves = mutableListOf<List<Long>>()
+        val moveBy = mutableListOf<Pair<Long, Int>>()
+        val opened = mutableListOf<Long>()
+        val toggled = mutableListOf<Long>()
+    }
+
+    private fun showSel(habits: List<TodayRow>, calls: Calls, selected: Set<Long> = emptySet()) {
+        compose.setContent {
+            GrimTrackTheme {
+                TodayScreen(
+                    state = TodayUiState(date, habits, false, selected),
+                    onToggle = { calls.toggled += it },
+                    onAdd = {},
+                    onOpenHabit = { calls.opened += it },
+                    onLongPress = { calls.longPress += it },
+                    onSelectToggle = { calls.selectToggle += it },
+                    onClearSelection = { calls.clear++ },
+                    onDeleteSelected = { calls.delete++ },
+                    onMove = { calls.moves += it },
+                    onMoveBy = { id, d -> calls.moveBy += id to d },
+                )
+            }
+        }
+    }
+
+    private val three get() = listOf(row(1, "Walk", false), row(2, "Read", false), row(3, "Run", false))
+
+    @Test
+    fun longPressRelease_selects_doesNotOpenHistory() {
+        val calls = Calls()
+        showSel(three, calls)
+        compose.onNodeWithText("Walk").performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertEquals(listOf(1L), calls.longPress)
+        assertTrue(calls.opened.isEmpty())
+        assertTrue(calls.toggled.isEmpty())
+    }
+
+    @Test
+    fun shortTap_notSelecting_stillOpensHistory() {
+        val calls = Calls()
+        showSel(three, calls)
+        compose.onNodeWithText("Read").performClick()
+        assertEquals(listOf(2L), calls.opened)
+        assertTrue(calls.longPress.isEmpty())
+    }
+
+    @Test
+    fun selecting_header_showsCountBinClose_noAdd() {
+        showSel(three, Calls(), selected = setOf(1L, 2L))
+        compose.onNodeWithText("2 selected").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Delete selected").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Close selection").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Add habit").assertCountEquals(0)
+    }
+
+    @Test
+    fun selecting_tapCallsSelectToggle_notOpen() {
+        val calls = Calls()
+        showSel(three, calls, selected = setOf(1L))
+        compose.onNodeWithText("Read").performClick()
+        assertEquals(listOf(2L), calls.selectToggle)
+        assertTrue(calls.opened.isEmpty())
+    }
+
+    @Test
+    fun selecting_doneToggleDisabled() {
+        val calls = Calls()
+        showSel(three, calls, selected = setOf(1L))
+        compose.onNodeWithContentDescription("Mark done: Read").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Mark done: Read").performClick()
+        assertTrue(calls.toggled.isEmpty())
+    }
+
+    @Test
+    fun selecting_selectedCardHasSelectedSemanticsAndTick() {
+        showSel(three, Calls(), selected = setOf(1L))
+        compose.onNodeWithText("Walk").assertIsSelected()
+        compose.onNodeWithText("Read").assertIsNotSelected()
+        compose.onAllNodesWithTag("selected_tick", useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun selecting_back_callsClear() {
+        val calls = Calls()
+        showSel(three, calls, selected = setOf(1L))
+        compose.waitForIdle()
+        Espresso.pressBack()
+        compose.waitForIdle()
+        assertEquals(1, calls.clear)
+    }
+
+    @Test
+    fun notSelecting_back_doesNotCallClear() {
+        val calls = Calls()
+        showSel(three, calls)
+        compose.onNodeWithContentDescription("Add habit").assertIsDisplayed()
+        assertEquals(0, calls.clear)
+    }
+
+    @Test
+    fun close_callsClear() {
+        val calls = Calls()
+        showSel(three, calls, selected = setOf(1L))
+        compose.onNodeWithContentDescription("Close selection").performClick()
+        assertEquals(1, calls.clear)
+    }
+
+    @Test
+    fun bin_showsConfirm_countAndHistoryText_confirmCallsDelete() {
+        val calls = Calls()
+        showSel(three, calls, selected = setOf(1L, 2L))
+        compose.onNodeWithContentDescription("Delete selected").performClick()
+        compose.onNodeWithText("Delete 2 habits?").assertIsDisplayed()
+        compose.onNodeWithText("Their history is deleted too. This can't be undone").assertIsDisplayed()
+        assertEquals(0, calls.delete)
+        compose.onNodeWithText("Delete").performClick()
+        assertEquals(1, calls.delete)
+        compose.onNodeWithText("Delete 2 habits?").assertDoesNotExist()
+    }
+
+    @Test
+    fun bin_oneSelected_singularTitle() {
+        showSel(three, Calls(), selected = setOf(1L))
+        compose.onNodeWithContentDescription("Delete selected").performClick()
+        compose.onNodeWithText("Delete 1 habit?").assertIsDisplayed()
+    }
+
+    @Test
+    fun confirmCancel_noDelete() {
+        val calls = Calls()
+        showSel(three, calls, selected = setOf(1L, 2L))
+        compose.onNodeWithContentDescription("Delete selected").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(0, calls.delete)
+        compose.onNodeWithText("Delete 2 habits?").assertDoesNotExist()
+    }
+
+    // Long-press, wait for the timeout on the test clock, then move in steps: total = `heights` card heights.
+    private fun dragCard(name: String, heights: Float, release: Boolean = true) {
+        val node = compose.onNodeWithText(name)
+        val height = node.getBoundsInRoot().let { it.bottom - it.top }
+        val total = with(compose.density) { height.toPx() } * heights
+        node.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(viewConfigurationLongPress() + 100)
+        compose.onNodeWithText(name).performTouchInput { repeat(20) { moveBy(Offset(0f, total / 20)) } }
+        compose.waitForIdle()
+        if (release) compose.onNodeWithText(name).performTouchInput { up() }
+        compose.waitForIdle()
+    }
+
+    private fun viewConfigurationLongPress(): Long = android.view.ViewConfiguration.getLongPressTimeout().toLong()
+
+    @Test
+    fun drag_down_callsOnMoveWithNewOrder() {
+        val calls = Calls()
+        showSel(three, calls)
+        dragCard("Walk", 1.5f)
+        assertEquals(listOf(listOf(2L, 1L, 3L)), calls.moves)
+        assertTrue(calls.opened.isEmpty())
+        assertTrue(calls.longPress.isEmpty())
+    }
+
+    @Test
+    fun drag_up_callsOnMoveWithNewOrder() {
+        val calls = Calls()
+        showSel(three, calls)
+        dragCard("Run", -1.5f)
+        assertEquals(listOf(listOf(1L, 3L, 2L)), calls.moves)
+    }
+
+    @Test
+    fun drag_whileSelecting_noMove() {
+        val calls = Calls()
+        showSel(three, calls, selected = setOf(2L))
+        dragCard("Walk", 1.5f)
+        assertTrue(calls.moves.isEmpty())
+    }
+
+    @Test
+    fun longPressOnDoneButton_selectsCard_doesNotToggle() {
+        val calls = Calls()
+        showSel(three, calls)
+        compose.onNodeWithContentDescription("Mark done: Walk").performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertTrue(calls.toggled.isEmpty())
+        assertEquals(listOf(1L), calls.longPress)
+    }
+
+    @Test
+    fun tapOnDoneButton_stillToggles() {
+        val calls = Calls()
+        showSel(three, calls)
+        compose.onNodeWithContentDescription("Mark done: Walk").performClick()
+        assertEquals(listOf(1L), calls.toggled)
+    }
+
+    @Test
+    fun listChangesMidDrag_release_noMove() {
+        val calls = Calls()
+        var habits by mutableStateOf(three)
+        compose.setContent {
+            GrimTrackTheme {
+                TodayScreen(
+                    state = TodayUiState(date, habits, false, emptySet()),
+                    onToggle = {}, onAdd = {}, onOpenHabit = {},
+                    onMove = { calls.moves += it },
+                )
+            }
+        }
+        val node = compose.onNodeWithText("Walk")
+        val height = node.getBoundsInRoot().let { it.bottom - it.top }
+        val total = with(compose.density) { height.toPx() } * 1.5f
+        node.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(viewConfigurationLongPress() + 100)
+        compose.onNodeWithText("Walk").performTouchInput { repeat(10) { moveBy(Offset(0f, total / 20)) } }
+        compose.waitForIdle()
+        habits = three + row(4, "Swim", false)
+        compose.waitForIdle()
+        compose.onNodeWithText("Walk").performTouchInput { repeat(10) { moveBy(Offset(0f, total / 20)) } }
+        compose.waitForIdle()
+        compose.onNodeWithText("Walk").performTouchInput { up() }
+        compose.waitForIdle()
+        assertTrue(calls.moves.isEmpty())
+    }
+
+    @Test
+    fun rejectedDrop_listReturnsToStateOrder() {
+        val calls = Calls()
+        showSel(three, calls)
+        dragCard("Walk", 1.5f)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertEquals(1, calls.moves.size)
+        val walk = compose.onNodeWithText("Walk").getBoundsInRoot().top
+        val read = compose.onNodeWithText("Read").getBoundsInRoot().top
+        assertTrue("Walk should be back above Read", walk < read)
+    }
+
+    @Test
+    fun deleteDialog_closesWhenSelectionEnds() {
+        var selected by mutableStateOf(setOf(1L, 2L))
+        compose.setContent {
+            GrimTrackTheme {
+                TodayScreen(
+                    state = TodayUiState(date, three, false, selected),
+                    onToggle = {}, onAdd = {}, onOpenHabit = {},
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Delete selected").performClick()
+        compose.onNodeWithText("Delete 2 habits?").assertIsDisplayed()
+        selected = emptySet()
+        compose.waitForIdle()
+        compose.onNodeWithText("Delete 0 habits?").assertDoesNotExist()
+        compose.onNodeWithText("Delete 2 habits?").assertDoesNotExist()
+        // Selecting again does not bring the old dialog back.
+        selected = setOf(3L)
+        compose.waitForIdle()
+        compose.onNodeWithText("Delete 1 habit?").assertDoesNotExist()
+    }
+
+    @Test
+    fun drag_heatmapRingBadgeStillShown() {
+        val rows = three.map { it.copy(streak = 3, completion = Completion(3, 5)) }
+        showSel(rows, Calls())
+        val before = compose.onNodeWithText("Walk").getBoundsInRoot()
+        val shift = with(compose.density) { before.bottom.toPx() - before.top.toPx() } * 1.5f
+        dragCard("Walk", 1.5f, release = false)
+        val card = compose.onNodeWithText("Walk")
+        val after = card.getBoundsInRoot()
+        val moved = with(compose.density) { (after.top - before.top).toPx() }
+        assertEquals(shift, moved, with(compose.density) { 2.dp.toPx() })
+        compose.onAllNodesWithTag("heatmap", useUnmergedTree = true)[0].assertIsDisplayed()
+        compose.onAllNodesWithTag("completion_ring")[0].assertIsDisplayed()
+        compose.onAllNodesWithTag("streak_badge")[0].assertIsDisplayed()
+        compose.onNodeWithText("Walk").performTouchInput { up() }
+    }
+
+    @Test
+    fun customActions_moveUpDownSelect() {
+        val calls = Calls()
+        showSel(three, calls)
+        fun actions(name: String) = compose.onNodeWithText(name).fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions].associateBy { it.label }
+        assertTrue("Move up" !in actions("Walk"))
+        assertTrue("Move down" !in actions("Run"))
+        val read = actions("Read")
+        compose.runOnUiThread {
+            read.getValue("Move up").action()
+            read.getValue("Move down").action()
+            read.getValue("Select").action()
+        }
+        assertEquals(listOf(2L to -1, 2L to 1), calls.moveBy)
+        assertEquals(listOf(2L), calls.longPress)
+    }
+
+    @Test
+    fun customActions_noneWhileSelecting() {
+        showSel(three, Calls(), selected = setOf(1L))
+        val config = compose.onNodeWithText("Read").fetchSemanticsNode().config
+        assertTrue(SemanticsActions.CustomActions !in config)
     }
 }

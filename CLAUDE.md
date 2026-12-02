@@ -25,7 +25,7 @@ Package: com.rishi.habits. Owner is a student. Free tools only.
 
 ## Data (Room)
 habits(id, name, icon, color, freq_type, freq_days, target_count,
-       reminder_time, archived, created_at, updated_at, synced)
+       reminder_time, archived, sort_order, created_at, updated_at, synced)
 habit_logs(id, habit_id, date, count, status[done/skip], note,
            updated_at, synced)
 - Dates stored as epoch day or ISO yyyy-MM-dd. Never local strings
