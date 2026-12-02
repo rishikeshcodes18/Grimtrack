@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.rishi.habits.AdminHook
+import com.rishi.habits.data.AppSettings
 import com.rishi.habits.data.HabitEntity
 import com.rishi.habits.data.HabitRepository
 import com.rishi.habits.logic.CalendarDay
@@ -38,12 +39,13 @@ class HistoryViewModel(
     habitId: Long,
     private val today: () -> LocalDate,
     private val zone: ZoneId,
+    settings: StateFlow<AppSettings> = MutableStateFlow(AppSettings()),
 ) : ViewModel() {
 
     // null = not navigated yet: follow today's month.
     private val month = MutableStateFlow<YearMonth?>(null)
 
-    val state: StateFlow<HistoryUiState> = combine(repository.observeHistory(habitId), month) { history, wanted ->
+    val state: StateFlow<HistoryUiState> = combine(repository.observeHistory(habitId), month, settings) { history, wanted, config ->
         val day = today()
         val thisMonth = YearMonth.from(day)
         if (history == null) {
@@ -51,14 +53,14 @@ class HistoryViewModel(
         }
         val habit = history.habit
         val freqType = FreqType.fromDb(habit.freqType)
-        val firstDay = firstDayOf(habit.createdAt, history.doneDates, zone)
+        val firstDay = firstDayOf(habit.createdAt, history.doneDates, zone, config.rolloverHour)
         val firstMonth = minOf(YearMonth.from(firstDay), thisMonth)
         val shown = (wanted ?: thisMonth).coerceIn(firstMonth, thisMonth)
         HistoryUiState(
             habit = habit,
             streak = StreakCalculator.calculate(freqType, habit.freqDays, history.doneDates, day),
             month = shown,
-            days = calendarDays(shown, history.doneDates, freqType, habit.freqDays, firstDay, day),
+            days = calendarDays(shown, history.doneDates, freqType, habit.freqDays, firstDay, day, config.weekStart),
             canGoBack = shown > firstMonth,
             canGoForward = shown < thisMonth,
         )
@@ -83,9 +85,10 @@ class HistoryViewModel(
         private val habitId: Long,
         private val today: () -> LocalDate = AdminHook::today,
         private val zone: ZoneId = ZoneId.systemDefault(),
+        private val settings: StateFlow<AppSettings> = MutableStateFlow(AppSettings()),
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            HistoryViewModel(repository, habitId, today, zone) as T
+            HistoryViewModel(repository, habitId, today, zone, settings) as T
     }
 }

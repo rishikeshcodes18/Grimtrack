@@ -56,6 +56,7 @@ import com.rishi.habits.logic.FreqType
 import com.rishi.habits.logic.Streak
 import com.rishi.habits.logic.calendarDays
 import com.rishi.habits.logic.flameAnimates
+import com.rishi.habits.logic.weekDays
 import com.rishi.habits.ui.components.FireLayers
 import com.rishi.habits.ui.theme.FireColors
 import com.rishi.habits.ui.theme.GrimTrackTheme
@@ -80,6 +81,7 @@ fun HistoryScreen(
     onNextMonth: () -> Unit,
     modifier: Modifier = Modifier,
     onDayClick: ((CalendarDay) -> Unit)? = null,
+    weekStart: DayOfWeek = DayOfWeek.MONDAY,
 ) {
     val habit = state.habit
     Column(modifier.fillMaxSize()) {
@@ -120,7 +122,7 @@ fun HistoryScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             StreakBlock(state.streak, animationsOn)
-            CalendarCard(state, HabitPalette.shade(habit.color), onPreviousMonth, onNextMonth, onDayClick)
+            CalendarCard(state, HabitPalette.shade(habit.color), onPreviousMonth, onNextMonth, onDayClick, weekStart)
         }
     }
 }
@@ -193,6 +195,7 @@ private fun CalendarCard(
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onDayClick: ((CalendarDay) -> Unit)?,
+    weekStart: DayOfWeek,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     Column(
@@ -227,7 +230,7 @@ private fun CalendarCard(
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth()) {
-            DayOfWeek.entries.forEach { day ->
+            weekDays(weekStart).forEach { day ->
                 Text(
                     text = day.getDisplayName(TextStyle.NARROW, locale),
                     style = MaterialTheme.typography.bodySmall,

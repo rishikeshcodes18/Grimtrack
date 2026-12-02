@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.rishi.habits.AdminHook
+import com.rishi.habits.data.AppSettings
 import com.rishi.habits.data.HabitRepository
 import com.rishi.habits.data.HabitEntity
 import com.rishi.habits.data.TodayHabit
@@ -22,11 +23,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -53,10 +56,18 @@ data class TodayUiState(
 class TodayViewModel(
     private val repository: HabitRepository,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+    private val settings: StateFlow<AppSettings> = MutableStateFlow(AppSettings()),
     private val today: () -> LocalDate,
 ) : ViewModel() {
 
     private val date = MutableStateFlow(today())
+
+    init {
+        // A new rollover hour can change which day it is: show it at once.
+        viewModelScope.launch {
+            settings.map { it.rolloverHour }.distinctUntilChanged().collect { refreshDate() }
+        }
+    }
 
     private val selection = MutableStateFlow<Set<Long>>(emptySet())
 
@@ -64,8 +75,10 @@ class TodayViewModel(
     private val pendingOrder = MutableStateFlow<List<Long>?>(null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val rows: Flow<TodayUiState> = date
-        .flatMapLatest { day -> repository.observeToday(day).map { list -> TodayUiState(day, list.map { toRow(it, day) }) } }
+    private val rows: Flow<TodayUiState> = combine(date, settings.map { it.weekStart to it.rolloverHour }.distinctUntilChanged(), ::Pair)
+        .flatMapLatest { (day, config) ->
+            repository.observeToday(day).map { list -> TodayUiState(day, list.map { toRow(it, day, config.first, config.second) }) }
+        }
         .onEach { s ->
             val pending = pendingOrder.value
             val ids = s.habits.map { it.habit.id }
@@ -87,15 +100,15 @@ class TodayViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), TodayUiState(date.value, emptyList(), loading = true))
 
     // firstDay = created day in zone or earliest done, same rule as History.
-    private fun toRow(item: TodayHabit, day: LocalDate): TodayRow {
+    private fun toRow(item: TodayHabit, day: LocalDate, weekStart: DayOfWeek, rolloverHour: Int): TodayRow {
         val habit = item.habit
         val freqType = FreqType.fromDb(habit.freqType)
-        val firstDay = firstDayOf(habit.createdAt, item.doneDates, zone())
+        val firstDay = firstDayOf(habit.createdAt, item.doneDates, zone(), rolloverHour)
         return TodayRow(
             habit = habit,
             done = item.done,
             streak = StreakCalculator.calculate(freqType, habit.freqDays, item.doneDates, day).current,
-            heatmap = heatmap(freqType, habit.freqDays, item.doneDates, firstDay, day),
+            heatmap = heatmap(freqType, habit.freqDays, item.doneDates, firstDay, day, weekStart),
             completion = completion(freqType, habit.freqDays, item.doneDates, firstDay, day),
         )
     }
@@ -198,10 +211,11 @@ class TodayViewModel(
     class Factory(
         private val repository: HabitRepository,
         private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+        private val settings: StateFlow<AppSettings> = MutableStateFlow(AppSettings()),
         private val today: () -> LocalDate = AdminHook::today,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            TodayViewModel(repository, zone, today) as T
+            TodayViewModel(repository, zone, settings, today) as T
     }
 }

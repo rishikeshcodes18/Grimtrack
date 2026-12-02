@@ -54,8 +54,9 @@ Each module ends with something that works. Commit after each one.
 | M1 | Theme (ui.md palette), Today screen, mark done + undo | M0 | On the phone: add a habit with test data, tap done, close and reopen the app, the habit is still done | Sonnet |
 | M2 | Add, edit and delete habit, frequency picker | M1 | A weekday-only habit shows only on its days, and deleting it also removes its logs | Sonnet |
 | M3 | History calendar, current and best streak | M0, M2 | A 7-day streak seeded in tests shows as 7 on screen | Sonnet |
-| M4 | Reminders: channel, permission, AlarmManager, reboot reschedule, ColorOS background tip | M2 | Reminder arrives within 10 min of its time, including after a reboot | Opus plans, Sonnet codes |
-| M5 | ContentProvider + Contract + signature permission | M0 | A test app signed with the same key reads habits and marks one done | Opus plans, Sonnet codes |
+| M4 | Settings: overflow menu, theme, week start, day rollover hour, haptics | M3 | On the phone: changing a setting takes effect at once and survives closing and reopening the app | Opus plans, Sonnet codes |
+| M5 | Reminders: channel, permission, AlarmManager, reboot reschedule, ColorOS background tip | M2 | Reminder arrives within 10 min of its time, including after a reboot | Opus plans, Sonnet codes |
+| M6 | ContentProvider + Contract + signature permission | M0 | A test app signed with the same key reads habits and marks one done | Opus plans, Sonnet codes |
 
 Haiku runs tests in every module. Opus reviews at the end of every module.
 
@@ -63,7 +64,7 @@ Haiku runs tests in every module. Opus reviews at the end of every module.
 | Risk | How to reduce it |
 |---|---|
 | Switching to a new project halfway | Small modules. M0 should take 1-2 days. Do not start Classes or Agent before M3 is done |
-| ColorOS kills alarms and background work | M4 shows the user how to allow background activity. Test on the real phone |
+| ColorOS kills alarms and background work | M5 shows the user how to allow background activity. Test on the real phone |
 | Exact alarms denied on Android 14+ | Use windowed alarms, which are good enough for habits |
 | Token limit runs out | Subagents, /clear between modules, UI rules load only for UI files |
 | Scope creep | The MVP list in CLAUDE.md is fixed. New ideas go to a "later" list |

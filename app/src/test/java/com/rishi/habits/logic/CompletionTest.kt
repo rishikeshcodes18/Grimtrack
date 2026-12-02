@@ -106,4 +106,19 @@ class CompletionTest {
         assertEquals(Completion(0, 0), daily(d(10), d(6), days(5)))
         assertEquals(Completion(0, 0), someDays(d(10), d(6), days(5)))
     }
+
+    @Test
+    fun firstDayOf_createdAt0030_rollover1_isPreviousDay() {
+        val utc = ZoneId.of("UTC")
+        val created = d(5).atTime(0, 30).atZone(utc).toInstant().toEpochMilli()
+        assertEquals(d(4), firstDayOf(created, emptySet(), utc, rolloverHour = 1))
+    }
+
+    @Test
+    fun firstDayOf_rollover0_unchanged() {
+        val utc = ZoneId.of("UTC")
+        val created = d(5).atTime(0, 30).atZone(utc).toInstant().toEpochMilli()
+        assertEquals(d(5), firstDayOf(created, emptySet(), utc, rolloverHour = 0))
+        assertEquals(d(5), firstDayOf(created, emptySet(), utc))
+    }
 }

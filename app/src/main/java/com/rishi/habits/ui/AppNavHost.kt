@@ -21,10 +21,13 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.rishi.habits.AdminHook
 import com.rishi.habits.data.HabitRepository
+import com.rishi.habits.data.SettingsRepository
 import com.rishi.habits.ui.edit.EditHabitScreen
 import com.rishi.habits.ui.edit.EditHabitViewModel
 import com.rishi.habits.ui.history.HistoryScreen
 import com.rishi.habits.ui.history.HistoryViewModel
+import com.rishi.habits.ui.settings.SettingsScreen
+import com.rishi.habits.ui.settings.SettingsViewModel
 import com.rishi.habits.ui.today.TodayScreen
 import com.rishi.habits.ui.today.TodayViewModel
 
@@ -33,13 +36,20 @@ private const val EDIT = "edit"
 private const val HABIT_ID = "habitId"
 private const val EDIT_ROUTE = "$EDIT?$HABIT_ID={$HABIT_ID}"
 private const val NO_ID = -1L
+private const val SETTINGS = "settings"
 private const val HISTORY = "history"
 private const val HISTORY_ROUTE = "$HISTORY/{$HABIT_ID}"
 
 // todayViewModel lives in the activity, so onResume can refresh its date.
 @Composable
-fun AppNavHost(repository: HabitRepository, todayViewModel: TodayViewModel, modifier: Modifier = Modifier) {
+fun AppNavHost(
+    repository: HabitRepository,
+    settings: SettingsRepository,
+    todayViewModel: TodayViewModel,
+    modifier: Modifier = Modifier,
+) {
     val nav = rememberNavController()
+    val appSettings by settings.settings.collectAsStateWithLifecycle()
     val admin = AdminHook.tools
     NavHost(nav, startDestination = TODAY, modifier = modifier) {
         composable(TODAY) {
@@ -61,6 +71,8 @@ fun AppNavHost(repository: HabitRepository, todayViewModel: TodayViewModel, modi
                 onMoveBy = todayViewModel::moveBy,
                 titleNote = admin?.testDateLabel?.collectAsStateWithLifecycle()?.value,
                 onTitleLongPress = admin?.let { { adminOpen = true } },
+                onOpenSettings = { if (resumed()) nav.navigate(SETTINGS) },
+                weekStart = appSettings.weekStart,
             )
             if (adminOpen && admin != null) {
                 admin.DateDialog(onChanged = todayViewModel::refreshDate, onDismiss = { adminOpen = false })
@@ -68,7 +80,7 @@ fun AppNavHost(repository: HabitRepository, todayViewModel: TodayViewModel, modi
         }
         composable(HISTORY_ROUTE, arguments = listOf(navArgument(HABIT_ID) { type = NavType.LongType })) { entry ->
             val habitId = entry.arguments?.getLong(HABIT_ID) ?: NO_ID
-            val vm: HistoryViewModel = viewModel(factory = HistoryViewModel.Factory(repository, habitId))
+            val vm: HistoryViewModel = viewModel(factory = HistoryViewModel.Factory(repository, habitId, settings = settings.settings))
             val state by vm.state.collectAsStateWithLifecycle()
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             val resumed = { lifecycle.currentState == Lifecycle.State.RESUMED }
@@ -88,6 +100,7 @@ fun AppNavHost(repository: HabitRepository, todayViewModel: TodayViewModel, modi
                 onEdit = { if (resumed()) nav.navigate("$EDIT?$HABIT_ID=$habitId") },
                 onPreviousMonth = vm::previousMonth,
                 onNextMonth = vm::nextMonth,
+                weekStart = appSettings.weekStart,
                 onDayClick = admin?.let { t -> { day -> t.toggleDay(repository, habitId, day.date, day.done) } },
             )
         }
@@ -111,6 +124,24 @@ fun AppNavHost(repository: HabitRepository, todayViewModel: TodayViewModel, modi
                 onDayToggle = vm::onDayToggle,
                 onSave = vm::save,
                 onDelete = vm::delete,
+                weekStart = appSettings.weekStart,
+            )
+        }
+        composable(SETTINGS) {
+            val vm: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory(settings))
+            val state by vm.state.collectAsStateWithLifecycle()
+            val context = LocalContext.current
+            val version = remember(context) {
+                context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+            }
+            SettingsScreen(
+                settings = state,
+                version = version,
+                onBack = { nav.popBackStack(SETTINGS, inclusive = true); Unit },
+                onTheme = vm::setTheme,
+                onWeekStart = vm::setWeekStart,
+                onRolloverHour = vm::setRolloverHour,
+                onHaptics = vm::setHaptics,
             )
         }
     }

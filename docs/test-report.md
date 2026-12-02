@@ -1,27 +1,24 @@
-# M3.4 Test Report (removal of per-week frequency)
+# M4 Settings test report
 
 Date: 2026-12-02
-Result: PASS (laptop 200/200, phone 114/114, release has no AdminInitProvider or DebugAdminTools)
+Overall: PASS
 
-## Laptop unit tests
-- Command: `./gradlew.bat test --rerun-tasks`
-- Result: BUILD SUCCESSFUL. 200 tests in 20 classes, 0 failures, 0 errors, 0 skipped.
-- Note: M3.3 reported 237 tests; the drop is consistent with removing the per-week frequency tests. Not verified test-by-test.
+## Step 1: Laptop unit tests (`./gradlew.bat test --rerun-tasks`)
+- Result: BUILD SUCCESSFUL
+- Tests: 234 run, 0 failures, 0 errors, 0 skipped
+- Source: app/build/test-results/testDebugUnitTest/*.xml
 
-## Phone instrumentation tests (CPH2691, serial 19786a75)
-- Install: `./gradlew.bat installDebug installDebugAndroidTest` (install over existing app, no uninstall, no pm clear, no connectedDebugAndroidTest).
+## Step 2: Phone tests (device CPH2691)
+- Install: `installDebug installDebugAndroidTest` succeeded (BUILD SUCCESSFUL)
 - Run: `adb shell am instrument -w com.rishi.habits.test/androidx.test.runner.AndroidJUnitRunner`
-- Result: OK (114 tests). No failures.
-- Note: M3.3 reported 117 tests; the difference is not investigated here.
+- Result: OK (127 tests), 0 failures
+- Note: connectedDebugAndroidTest, adb uninstall and pm clear were not run.
 
-## Release build check
-- Command: `./gradlew.bat assembleRelease`. BUILD SUCCESSFUL. APK `app/build/outputs/apk/release/app-release-unsigned.apk`.
-- `AdminInitProvider`: not found in any dex file.
-- `DebugAdminTools`: not found in any dex file.
-- `AdminHook` / `AdminTools`: present in release dex. These are main-source seam types (`app/src/main/java/com/rishi/habits/AdminHook.kt`), not debug admin UI.
-
-## Debug install
-- `./gradlew.bat installDebug` run last; app installed on CPH2691 with data kept.
+## Step 3: Release build (`./gradlew.bat assembleRelease`)
+- Result: BUILD SUCCESSFUL (app-release-unsigned.apk)
+- AdminInitProvider / DebugAdminTools in merged release manifest: none
+- AdminInitProvider / DebugAdminTools in release classes.dex: none (0 matches)
+- Control: the debug APK classes.dex contains 11 matches, so the check is meaningful.
 
 ## Failures
 None.

@@ -240,4 +240,33 @@ class HistoryViewModelTest {
         advanceUntilIdle()
         assertEquals(Streak(2, 2), vm.state.value.streak)
     }
+
+    private val settings = com.rishi.habits.data.FakeSettingsRepository()
+
+    @Test
+    fun weekStartSunday_calendarDaysShift() = runTest(dispatcher) {
+        val vm = HistoryViewModel(repo, addHabit(), { today }, ZoneOffset.UTC, settings.settings).also { vm ->
+            backgroundScope.launch { vm.state.collect {} }
+        }
+        advanceUntilIdle()
+        // Dec 1 2026 is a Tuesday.
+        assertEquals(LocalDate.of(2026, 12, 1), vm.state.value.days[1]?.date)
+        settings.update { it.copy(weekStart = java.time.DayOfWeek.SUNDAY) }
+        advanceUntilIdle()
+        assertEquals(null, vm.state.value.days[1])
+        assertEquals(LocalDate.of(2026, 12, 1), vm.state.value.days[2]?.date)
+    }
+
+    @Test
+    fun rollover1_createdAt0030_firstDayIsPreviousDay() = runTest(dispatcher) {
+        // Created Dec 1 00:30 UTC; rollover 1 puts the first day on Nov 30.
+        now = LocalDate.of(2026, 12, 1).atTime(0, 30).toInstant(ZoneOffset.UTC).toEpochMilli()
+        val vm = HistoryViewModel(repo, addHabit(), { today }, ZoneOffset.UTC, settings.settings).also { vm ->
+            backgroundScope.launch { vm.state.collect {} }
+        }
+        advanceUntilIdle()
+        settings.update { it.copy(rolloverHour = 1) }
+        advanceUntilIdle()
+        assertTrue(vm.state.value.canGoBack)
+    }
 }

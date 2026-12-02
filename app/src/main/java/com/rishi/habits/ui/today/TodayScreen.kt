@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -35,6 +36,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -100,6 +103,7 @@ import com.rishi.habits.logic.StreakCalculator
 import com.rishi.habits.logic.completion
 import com.rishi.habits.logic.heatmap
 import com.rishi.habits.logic.moved
+import com.rishi.habits.logic.weekDays
 import com.rishi.habits.logic.weekdayMask
 import com.rishi.habits.ui.components.FireLayers
 import com.rishi.habits.ui.components.HabitIcons
@@ -110,6 +114,7 @@ import com.rishi.habits.ui.theme.GrimTrackTheme
 import com.rishi.habits.ui.theme.HabitPalette
 import com.rishi.habits.ui.theme.HeatDueDark
 import com.rishi.habits.ui.theme.HeatDueLight
+import com.rishi.habits.ui.theme.LocalHaptics
 import com.rishi.habits.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
@@ -136,6 +141,8 @@ fun TodayScreen(
     onMoveBy: (Long, Int) -> Unit = { _, _ -> },
     onTitleLongPress: (() -> Unit)? = null,
     titleNote: String? = null,
+    onOpenSettings: () -> Unit = {},
+    weekStart: DayOfWeek = DayOfWeek.MONDAY,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val listState = rememberLazyListState()
@@ -143,6 +150,7 @@ fun TodayScreen(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
+    val haptics = LocalHaptics.current
     val slop = LocalViewConfiguration.current.touchSlop
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val selecting = state.selecting
@@ -259,12 +267,34 @@ fun TodayScreen(
                             }
                         }
                     }
-                    IconButton(onClick = onAdd) {
-                        Icon(
-                            painterResource(R.drawable.ic_add),
-                            contentDescription = stringResource(R.string.add_habit),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    Box {
+                        var menuOpen by remember { mutableStateOf(false) }
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(
+                                painterResource(R.drawable.ic_more_vert),
+                                contentDescription = stringResource(R.string.menu_more),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        // Raised surface + hairline, no shadow.
+                        DropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false },
+                            shape = RoundedCornerShape(8.dp),
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.add_habit)) },
+                                onClick = { menuOpen = false; onAdd() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.menu_settings)) },
+                                onClick = { menuOpen = false; onOpenSettings() },
+                            )
+                        }
                     }
                 }
             }
@@ -292,7 +322,7 @@ fun TodayScreen(
                 var generation = 0
                 detectDragGesturesAfterLongPress(
                     onDragStart = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }
                         lifting = !selectingNow && drag.id == null && info != null
                         if (selectingNow) currentOnLongPress(id)
@@ -337,10 +367,15 @@ fun TodayScreen(
             HabitRowCard(
                 row = row,
                 month = YearMonth.from(state.date),
+                weekStart = weekStart,
                 selecting = selecting,
                 selected = id in state.selected,
                 lifted = lifted,
-                onToggle = { onToggle(id) },
+                onToggle = {
+                    // Light tick on done and on undo.
+                    if (haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggle(id)
+                },
                 onOpen = { onOpenHabit(id) },
                 onSelectToggle = { onSelectToggle(id) },
                 gesture = gesture,
@@ -449,6 +484,7 @@ private class DragState {
 private fun HabitRowCard(
     row: TodayRow,
     month: YearMonth,
+    weekStart: DayOfWeek,
     selecting: Boolean,
     selected: Boolean,
     lifted: Boolean,
@@ -532,7 +568,7 @@ private fun HabitRowCard(
             }
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Heatmap(row.heatmap, month, habitColor, Modifier.padding(start = 12.dp))
+                Heatmap(row.heatmap, month, habitColor, weekStart, Modifier.padding(start = 12.dp))
                 // Ring centred in the free space right of the heatmap, vertically on it.
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     CompletionRing(row.completion, habitColor)
@@ -546,9 +582,15 @@ private fun HabitRowCard(
     }
 }
 
-// Current month, Monday first, month label then letter row on top. Hidden from TalkBack: History has the readable calendar.
+// Current month, weeks start on weekStart, month label then letter row on top. Hidden from TalkBack: History has the readable calendar.
 @Composable
-private fun Heatmap(cells: List<HeatCell>, month: YearMonth, doneColor: Color, modifier: Modifier = Modifier) {
+private fun Heatmap(
+    cells: List<HeatCell>,
+    month: YearMonth,
+    doneColor: Color,
+    weekStart: DayOfWeek,
+    modifier: Modifier = Modifier,
+) {
     val dueColor = if (LocalIsDarkTheme.current) HeatDueDark else HeatDueLight
     val muted = MaterialTheme.colorScheme.outline
     val locale = LocalConfiguration.current.locales[0]
@@ -564,7 +606,7 @@ private fun Heatmap(cells: List<HeatCell>, month: YearMonth, doneColor: Color, m
             maxLines = 1,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            DayOfWeek.entries.forEach { day ->
+            weekDays(weekStart).forEach { day ->
                 Text(
                     text = day.getDisplayName(DayNameStyle.NARROW, locale),
                     // Slot stays 12dp; the letter is centred in it and may spill over evenly at large font scales.

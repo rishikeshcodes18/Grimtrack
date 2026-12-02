@@ -3,6 +3,7 @@ package com.rishi.habits
 import androidx.compose.runtime.Composable
 import com.rishi.habits.data.FakeHabitDao
 import com.rishi.habits.data.HabitRepository
+import com.rishi.habits.logic.habitDay
 import com.rishi.habits.ui.history.HistoryViewModel
 import com.rishi.habits.ui.today.TodayViewModel
 import kotlinx.coroutines.Dispatchers
@@ -20,8 +21,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AdminHookTest {
@@ -43,6 +46,7 @@ class AdminHookTest {
     @After
     fun tearDown() {
         AdminHook.tools = null
+        AdminHook.rolloverHour = { 0 }
         Dispatchers.resetMain()
     }
 
@@ -52,6 +56,23 @@ class AdminHookTest {
         val value = AdminHook.today()
         val after = LocalDate.now()
         assertTrue(value == before || value == after)
+    }
+
+    @Test
+    fun today_noTools_usesRollover() {
+        AdminHook.rolloverHour = { 4 }
+        val zone = ZoneId.systemDefault()
+        val before = habitDay(Instant.now(), zone, 4)
+        val value = AdminHook.today()
+        val after = habitDay(Instant.now(), zone, 4)
+        assertTrue(value == before || value == after)
+    }
+
+    @Test
+    fun today_testDateSet_ignoresRollover() {
+        AdminHook.rolloverHour = { 4 }
+        AdminHook.tools = FakeTools(testDay, 42L)
+        assertEquals(testDay, AdminHook.today())
     }
 
     @Test

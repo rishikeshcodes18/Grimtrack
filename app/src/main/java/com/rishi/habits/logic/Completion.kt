@@ -10,8 +10,12 @@ data class Completion(val done: Int, val live: Int) {
 }
 
 // First day a habit counts: created day in the zone or the earliest done day. Shared by Today, History, repository.
-fun firstDayOf(createdAtMillis: Long, doneDates: Collection<LocalDate>, zone: ZoneId): LocalDate =
-    (doneDates + Instant.ofEpochMilli(createdAtMillis).atZone(zone).toLocalDate()).min()
+fun firstDayOf(
+    createdAtMillis: Long,
+    doneDates: Collection<LocalDate>,
+    zone: ZoneId,
+    rolloverHour: Int = 0,
+): LocalDate = (doneDates + habitDay(Instant.ofEpochMilli(createdAtMillis), zone, rolloverHour)).min()
 
 fun completion(
     freqType: FreqType,

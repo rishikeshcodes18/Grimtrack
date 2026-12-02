@@ -62,6 +62,9 @@ private val LightColorScheme = lightColorScheme(
 // True inside a dark GrimTrackTheme.
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
 
+// Haptics setting: false = no vibration from the UI.
+val LocalHaptics = staticCompositionLocalOf { true }
+
 @Composable
 fun GrimTrackTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),

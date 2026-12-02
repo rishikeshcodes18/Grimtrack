@@ -11,6 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek.FRIDAY
 import java.time.DayOfWeek.MONDAY
+import java.time.DayOfWeek.SUNDAY
 import java.time.DayOfWeek.WEDNESDAY
 import java.time.LocalDate
 
@@ -113,5 +114,18 @@ class HeatmapTest {
         val cells = daily(setOf(dec(31)), today = LocalDate.of(2027, 1, 1))
         assertTrue(DONE !in cells)
         assertEquals(DUE, cells[4])
+    }
+
+    @Test
+    fun sundayStart_offAndBeforeCellsShiftWithGrid() {
+        // Dec 2026 Sunday-first: Dec 1 (Tue) = index 2. Two leading cells are BEFORE.
+        val cells = heatmap(FreqType.DAILY, 0, setOf(dec(1)), longAgo, dec15, SUNDAY)
+        assertEquals(listOf(BEFORE, BEFORE), cells.take(2))
+        assertEquals(DONE, cells[2])
+        assertEquals(DUE, cells[3])
+        val someDays = heatmap(FreqType.WEEKDAYS, monWedFri, emptySet(), longAgo, dec15, SUNDAY)
+        // Sun Dec 6 = index 7 is OFF, Mon Dec 7 = index 8 is DUE.
+        assertEquals(OFF, someDays[7])
+        assertEquals(DUE, someDays[8])
     }
 }

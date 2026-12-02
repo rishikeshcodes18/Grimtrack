@@ -1,5 +1,6 @@
 package com.rishi.habits.logic
 
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -7,15 +8,16 @@ import java.time.YearMonth
 // EMPTY = after the month's last day, nothing drawn.
 enum class HeatCell { DONE, DUE, FUTURE, OFF, BEFORE, EMPTY }
 
-// Today's whole month, Mon-first, 28/35/42 cells. firstDay = created day or earliest done.
+// Today's whole month, weeks start on weekStart, 28/35/42 cells. firstDay = created day or earliest done.
 fun heatmap(
     freqType: FreqType,
     freqDays: Int,
     doneDates: Set<LocalDate>,
     firstDay: LocalDate,
     today: LocalDate,
+    weekStart: DayOfWeek = DayOfWeek.MONDAY,
 ): List<HeatCell> {
-    val grid = monthGrid(YearMonth.from(today))
+    val grid = monthGrid(YearMonth.from(today), weekStart)
     val leading = grid.indexOfFirst { it != null }
     return grid.mapIndexed { index, date ->
         when {

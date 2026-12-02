@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import com.rishi.habits.R
 import com.rishi.habits.logic.FreqType
 import com.rishi.habits.logic.dayBit
+import com.rishi.habits.logic.weekDays
 import com.rishi.habits.ui.components.HabitIcons
 import com.rishi.habits.ui.components.PrimaryButton
 import com.rishi.habits.ui.theme.GrimTrackTheme
@@ -80,6 +81,7 @@ fun EditHabitScreen(
     onSave: (defaultName: String) -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    weekStart: DayOfWeek = DayOfWeek.MONDAY,
 ) {
     val form = state.form
     val defaultName = HabitIcons.forKey(form.icon)?.let { stringResource(it.defaultName) }.orEmpty()
@@ -135,7 +137,7 @@ fun EditHabitScreen(
                 FrequencyPicker(form.freqType, onFreqTypeSelect)
                 when (form.freqType) {
                     FreqType.DAILY -> Unit
-                    FreqType.WEEKDAYS -> DayToggles(form.weekdayMask, HabitPalette.shade(form.color), onDayToggle)
+                    FreqType.WEEKDAYS -> DayToggles(form.weekdayMask, HabitPalette.shade(form.color), weekStart, onDayToggle)
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -281,14 +283,14 @@ private fun Modifier.bleed(x: Dp): Modifier = layout { measurable, constraints -
     layout(constraints.maxWidth, placeable.height) { placeable.place(-px, 0) }
 }
 
-// Mon first. Narrow letter shown, full day name read out.
+// Starts on the chosen week start. Narrow letter shown, full day name read out.
 // 12dp side padding (bleeds 4dp) so each toggle is >= 48dp wide on a 360dp phone.
 @Composable
-private fun DayToggles(mask: Int, color: Color, onToggle: (DayOfWeek) -> Unit) {
+private fun DayToggles(mask: Int, color: Color, weekStart: DayOfWeek, onToggle: (DayOfWeek) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val locale = LocalConfiguration.current.locales[0]
     Row(Modifier.fillMaxWidth().bleed(4.dp)) {
-        DayOfWeek.entries.forEach { day ->
+        weekDays(weekStart).forEach { day ->
             val on = mask and dayBit(day) != 0
             val spec = tween<Color>(durationMillis = 150, easing = ToggleEasing)
             val text by animateColorAsState(if (on) color else scheme.onSurfaceVariant, spec, label = "day")

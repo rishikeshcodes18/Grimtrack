@@ -633,4 +633,74 @@ class TodayViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf(ids[1], ids[0], ids[2]), vm.order())
     }
+
+    // M4 settings: week start and rollover.
+    private val settings = com.rishi.habits.data.FakeSettingsRepository()
+
+    private fun TestScope.settingsViewModel(zone: ZoneOffset = ZoneOffset.UTC) =
+        TodayViewModel(repo, { zone }, settings.settings) { today }.also { vm ->
+            backgroundScope.launch { vm.state.collect {} }
+        }
+
+    @Test
+    fun weekStartSunday_heatmapLeadingShifts() = runTest(dispatcher) {
+        repo.addHabit(habit("Walk"))
+        val vm = settingsViewModel()
+        advanceUntilIdle()
+        // Dec 1 2026 is a Tuesday: Monday-first leading 1, Sunday-first leading 2.
+        assertEquals(HeatCell.BEFORE, vm.state.value.habits.single().heatmap[0])
+        assertEquals(HeatCell.DUE, vm.state.value.habits.single().heatmap[1])
+        settings.update { it.copy(weekStart = DayOfWeek.SUNDAY) }
+        advanceUntilIdle()
+        val cells = vm.state.value.habits.single().heatmap
+        assertEquals(listOf(HeatCell.BEFORE, HeatCell.BEFORE, HeatCell.DUE), cells.take(3))
+    }
+
+    @Test
+    fun settingsChange_rowsRecomputeWithoutResume() = runTest(dispatcher) {
+        repo.addHabit(habit("Walk"))
+        val vm = settingsViewModel()
+        advanceUntilIdle()
+        val before = vm.state.value.habits.single().heatmap
+        settings.update { it.copy(weekStart = DayOfWeek.SUNDAY) }
+        advanceUntilIdle()
+        assertFalse(before == vm.state.value.habits.single().heatmap)
+    }
+
+    @Test
+    fun rolloverChange_refreshesDate() = runTest(dispatcher) {
+        repo.addHabit(habit("Walk"))
+        val vm = settingsViewModel()
+        advanceUntilIdle()
+        assertEquals(LocalDate.of(2026, 12, 1), vm.state.value.date)
+        // At 00:30 a rollover of 1 makes it still yesterday.
+        today = LocalDate.of(2026, 11, 30)
+        settings.update { it.copy(rolloverHour = 1) }
+        advanceUntilIdle()
+        assertEquals(LocalDate.of(2026, 11, 30), vm.state.value.date)
+    }
+
+    @Test
+    fun rollover1_createdAt0030_firstDayIsPreviousDay() = runTest(dispatcher) {
+        // Created Dec 2 00:30 UTC; with rollover 1 that is habit day Dec 1 = today.
+        val created = LocalDate.of(2026, 12, 2).atTime(0, 30).toInstant(ZoneOffset.UTC).toEpochMilli()
+        val noRollover = HabitRepository(dao) { created }
+        noRollover.addHabit(habit("Walk"))
+        val vm = settingsViewModel()
+        advanceUntilIdle()
+        assertEquals(HeatCell.BEFORE, vm.state.value.habits.single().heatmap[1])
+        settings.update { it.copy(rolloverHour = 1) }
+        advanceUntilIdle()
+        assertEquals(HeatCell.DUE, vm.state.value.habits.single().heatmap[1])
+    }
+
+    @Test
+    fun rollover_markDoneWritesHabitDay() = runTest(dispatcher) {
+        val id = repo.addHabit(habit("Walk"))
+        today = LocalDate.of(2026, 11, 30)
+        val vm = settingsViewModel()
+        vm.onToggle(id)
+        advanceUntilIdle()
+        assertEquals(listOf(today.toEpochDay()), dao.logs.value.map { it.date })
+    }
 }

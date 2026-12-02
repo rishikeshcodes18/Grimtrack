@@ -1,5 +1,6 @@
 package com.rishi.habits.logic
 
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -12,9 +13,9 @@ data class CalendarDay(
     val scheduled: Boolean,
 )
 
-// Monday-first weeks. null = blank cell before day 1 or after the last day.
-fun monthGrid(month: YearMonth): List<LocalDate?> {
-    val leading = month.atDay(1).dayOfWeek.value - 1
+// Weeks start on weekStart (Monday by default). null = blank cell before day 1 or after the last day.
+fun monthGrid(month: YearMonth, weekStart: DayOfWeek = DayOfWeek.MONDAY): List<LocalDate?> {
+    val leading = (month.atDay(1).dayOfWeek.value - weekStart.value + 7) % 7
     val days = (1..month.lengthOfMonth()).map { month.atDay(it) }
     val trailing = (7 - (leading + days.size) % 7) % 7
     return List(leading) { null } + days + List(trailing) { null }
@@ -27,7 +28,8 @@ fun calendarDays(
     freqDays: Int,
     firstDay: LocalDate,
     today: LocalDate,
-): List<CalendarDay?> = monthGrid(month).map { date ->
+    weekStart: DayOfWeek = DayOfWeek.MONDAY,
+): List<CalendarDay?> = monthGrid(month, weekStart).map { date ->
     date?.let {
         CalendarDay(
             date = it,

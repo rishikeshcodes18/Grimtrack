@@ -118,9 +118,16 @@ class TodayScreenTest {
         onAdd: () -> Unit = {},
         onOpenHabit: (Long) -> Unit = {},
         onToggle: (Long) -> Unit = {},
+        onOpenSettings: () -> Unit = {},
+        weekStart: DayOfWeek = DayOfWeek.MONDAY,
     ) {
         compose.setContent {
-            GrimTrackTheme { TodayScreen(TodayUiState(date, habits, loading), onToggle, onAdd, onOpenHabit) }
+            GrimTrackTheme {
+                TodayScreen(
+                    TodayUiState(date, habits, loading), onToggle, onAdd, onOpenHabit,
+                    onOpenSettings = onOpenSettings, weekStart = weekStart,
+                )
+            }
         }
     }
 
@@ -165,11 +172,47 @@ class TodayScreenTest {
     }
 
     @Test
-    fun addButton_callsOnAdd() {
+    fun menuAdd_callsOnAdd() {
         var adds = 0
         show(listOf(row(1, "Walk 30 min", false)), onAdd = { adds++ })
-        compose.onNodeWithContentDescription("Add habit").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Add habit").performClick()
         assertEquals(1, adds)
+    }
+
+    @Test
+    fun overflow_opensMenu_withAddAndSettings() {
+        show(listOf(row(1, "Walk 30 min", false)))
+        compose.onNodeWithText("Settings").assertDoesNotExist()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Add habit").assertIsDisplayed()
+        compose.onNodeWithText("Settings").assertIsDisplayed()
+    }
+
+    @Test
+    fun menuSettings_callsOnOpenSettings() {
+        var opened = 0
+        show(listOf(row(1, "Walk 30 min", false)), onOpenSettings = { opened++ })
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Settings").performClick()
+        assertEquals(1, opened)
+        // The menu closes after a pick.
+        compose.onNodeWithText("Settings").assertDoesNotExist()
+    }
+
+    @Test
+    fun lettersSundayFirst_whenWeekStartSunday() {
+        show(listOf(row(1, "Walk", false)), weekStart = DayOfWeek.SUNDAY)
+        val locale = ApplicationProvider.getApplicationContext<Context>().resources.configuration.locales[0]
+        val letters = compose.onAllNodes(
+            hasAnyAncestor(hasTestTag("heatmap")) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().drop(1).map { node ->
+            val results = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+            results.single().layoutInput.text.text
+        }
+        assertEquals(com.rishi.habits.logic.weekDays(DayOfWeek.SUNDAY).map { it.getDisplayName(TextStyle.NARROW, locale) }, letters)
     }
 
     @Test
@@ -481,7 +524,7 @@ class TodayScreenTest {
         compose.onNodeWithText("2 selected").assertIsDisplayed()
         compose.onNodeWithContentDescription("Delete selected").assertIsDisplayed()
         compose.onNodeWithContentDescription("Close selection").assertIsDisplayed()
-        compose.onAllNodesWithContentDescription("Add habit").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("More options").assertCountEquals(0)
     }
 
     @Test
@@ -524,7 +567,7 @@ class TodayScreenTest {
     fun notSelecting_back_doesNotCallClear() {
         val calls = Calls()
         showSel(three, calls)
-        compose.onNodeWithContentDescription("Add habit").assertIsDisplayed()
+        compose.onNodeWithContentDescription("More options").assertIsDisplayed()
         assertEquals(0, calls.clear)
     }
 

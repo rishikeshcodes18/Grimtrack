@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek.MONDAY
+import java.time.DayOfWeek.SUNDAY
 import java.time.DayOfWeek.WEDNESDAY
 import java.time.LocalDate
 import java.time.YearMonth
@@ -79,5 +80,42 @@ class CalendarMonthTest {
         ).filterNotNull().associateBy { it.date }
         assertTrue(list.getValue(LocalDate.of(2026, 11, 30)).scheduled)
         assertFalse(list.getValue(LocalDate.of(2026, 11, 24)).scheduled)
+    }
+
+    @Test
+    fun sundayStart_dec2026_leadingTwo() {
+        val grid = monthGrid(december, SUNDAY)
+        assertNull(grid[0])
+        assertNull(grid[1])
+        assertEquals(LocalDate.of(2026, 12, 1), grid[2])
+        assertEquals(0, grid.size % 7)
+    }
+
+    @Test
+    fun sundayStart_monthStartingSunday_noLeading() {
+        // 1 Nov 2026 is a Sunday.
+        val grid = monthGrid(YearMonth.of(2026, 11), SUNDAY)
+        assertEquals(LocalDate.of(2026, 11, 1), grid[0])
+    }
+
+    @Test
+    fun mondayStart_monthStartingSunday_sixLeading() {
+        val grid = monthGrid(YearMonth.of(2026, 11))
+        assertEquals(6, grid.indexOfFirst { it != null })
+    }
+
+    @Test
+    fun sundayStart_sizesStayMultipleOfSeven() {
+        for (m in 1..12) {
+            val size = monthGrid(YearMonth.of(2026, m), SUNDAY).size
+            assertTrue(size == 28 || size == 35 || size == 42)
+        }
+    }
+
+    @Test
+    fun calendarDays_sundayStart_sameShiftAsGrid() {
+        val days = calendarDays(december, emptySet(), FreqType.DAILY, 0, LocalDate.of(2026, 10, 1), today, SUNDAY)
+        assertNull(days[1])
+        assertEquals(LocalDate.of(2026, 12, 1), days[2]?.date)
     }
 }

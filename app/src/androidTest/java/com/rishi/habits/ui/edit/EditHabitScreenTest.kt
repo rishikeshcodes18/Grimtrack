@@ -38,6 +38,7 @@ class EditHabitScreenTest {
         onDayToggle: (DayOfWeek) -> Unit = {},
         onDelete: () -> Unit = {},
         onSave: (String) -> Unit = {},
+        weekStart: DayOfWeek = DayOfWeek.MONDAY,
     ) {
         compose.setContent {
             GrimTrackTheme {
@@ -51,6 +52,7 @@ class EditHabitScreenTest {
                     onDayToggle = onDayToggle,
                     onSave = onSave,
                     onDelete = onDelete,
+                    weekStart = weekStart,
                 )
             }
         }
@@ -155,5 +157,18 @@ class EditHabitScreenTest {
         compose.onNodeWithText("Delete habit").performScrollTo().performClick()
         compose.onNodeWithText("Delete").performClick()
         assertEquals(1, deletes)
+    }
+
+    @Test
+    fun dayToggles_sundayFirst_whenWeekStartSunday() {
+        show(HabitForm(name = "Gym").withFreqType(FreqType.WEEKDAYS), weekStart = DayOfWeek.SUNDAY)
+        val locale = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            .targetContext.resources.configuration.locales[0]
+        fun left(day: DayOfWeek) = compose
+            .onNodeWithContentDescription(day.getDisplayName(TextStyle.FULL, locale))
+            .fetchSemanticsNode().boundsInRoot.left
+        assertTrue(left(DayOfWeek.SUNDAY) < left(DayOfWeek.MONDAY))
+        assertTrue(left(DayOfWeek.SATURDAY) > left(DayOfWeek.FRIDAY))
+        assertTrue(left(DayOfWeek.SATURDAY) > left(DayOfWeek.MONDAY))
     }
 }
