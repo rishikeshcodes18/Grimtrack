@@ -610,3 +610,429 @@ Room's `MigrationTestHelper` lives in `androidx.room:room-testing`, which is not
 - `saveOrder` read + write in one Room transaction (DAO `@Transaction` or `withTransaction`) if adds during a drop ever race
 - Drop redundant habit_id index (needs its own migration)
 - Delete many from History or Edit
+
+---
+
+# M3.3: debug admin options
+
+## Goal
+On a debug build only: long-press the Today date title -> admin dialog (-1 day, +1 day, pick a date, reset); while a test date is set Today shows "Test date: 5 Dec", it survives app restarts, and Today, History, streaks, ring, heatmap, new habits' createdAt and the resume (midnight) refresh all follow it; on History a tap on a day up to the test today toggles done (X days of a Some days habit too, future refused). A release build has none of it, and "revert admin options" is one `git revert`.
+(Not in the PRD module table or MVP list. Owner's manual testing tools after M3.2, commit f1c3a49.)
+
+## Starting point
+- f1c3a49 pushed. `./gradlew.bat test` 215 pass, `connectedDebugAndroidTest` 112 pass on CPH2691 (Android 17).
+- `app/src/debug/` and `app/src/testDebug/` do not exist yet. Only `debugImplementation` deps (ui-test-manifest, ui-tooling) exist; no `buildConfig` feature.
+- Every place that reads the clock in main (grep `now(`, `currentTimeMillis`, `systemDefault`):
+  1. `AppContainer.kt` line 10: `HabitRepository(database.habitDao())` -> default `clock = System::currentTimeMillis`. Used for `createdAt` (addHabit, so Edit's new habits), `updatedAt` (addHabit, updateHabit, saveOrder, markDone).
+  2. `TodayViewModel.Factory` line 202: `today = LocalDate::now`. Feeds the date title, rows, streak badge, ring, heatmap, the past-midnight check in `onToggle`, and `refreshDate()` (called from `MainActivity.onResume` = the midnight refresh).
+  3. `HistoryViewModel.Factory` line 85: `today = LocalDate::now`. Feeds streak, calendar today marker, `inRange`, month clamp. Read on each emission.
+  4. Edit: no clock read of its own; createdAt comes from (1).
+  5. `ZoneId.systemDefault()` defaults (Today, History, `streakFor`): a zone, not "today". Unchanged.
+  6. `HabitRepository.streakFor(habitId, today, zone)`: today is a parameter, no main caller. Unchanged.
+  7. Previews use fixed dates; `DateTitle` only formats `state.date`.
+- Write path: `markDone(habitId, date)` takes any date, has no schedule check, `insertLog` IGNOREs a duplicate (habit_id, date), sets `updatedAt = clock()`, `synced = false`. `undoDone` deletes the row. So past days and X days need no repository or DAO change.
+
+## Design (coder follows unless owner says otherwise)
+
+### One override point (main, inert): `AdminHook`
+New main file `app/src/main/java/com/rishi/habits/AdminHook.kt`:
+```kotlin
+// Debug-only tools (app/src/debug) set `tools` at startup. Release never sets it: plain system clock.
+object AdminHook {
+    @Volatile var tools: AdminTools? = null
+    fun today(): LocalDate = tools?.today() ?: LocalDate.now()
+    fun nowMillis(): Long = tools?.nowMillis() ?: System.currentTimeMillis()
+}
+
+// Implemented only in app/src/debug.
+interface AdminTools {
+    fun today(): LocalDate
+    fun nowMillis(): Long
+    val testDateLabel: StateFlow<String?>   // "Test date: 5 Dec", null = real date
+    @Composable fun DateDialog(onChanged: () -> Unit, onDismiss: () -> Unit)
+    fun toggleDay(repository: HabitRepository, habitId: Long, date: LocalDate, done: Boolean)
+}
+```
+- Release: nothing sets `tools`, so `today()` = `LocalDate.now()` and `nowMillis()` = `System.currentTimeMillis()`, the exact old defaults; every new screen param is null, so no extra modifier, node or callback. Same behaviour, only one dead null check per clock read.
+- All clock readers go through `AdminHook` (one point): repository clock (createdAt, updated_at), Today VM `today` (title, rows, streak, ring, heatmap, midnight refresh, onToggle check), History VM `today`. Nothing else in main reads the date.
+
+### Hook lines in main (exact list, all in the one commit)
+- H0 new `AdminHook.kt` (above).
+- H1 `AppContainer.kt` line 10: `HabitRepository(database.habitDao(), AdminHook::nowMillis)`.
+- H2 `TodayViewModel.kt` Factory: `today: () -> LocalDate = AdminHook::today` (was `LocalDate::now`) + import.
+- H3 `HistoryViewModel.kt` Factory: `today: () -> LocalDate = AdminHook::today` (was `LocalDate::now`) + import.
+- H4 `TodayScreen.kt`: 2 new last params `onTitleLongPress: (() -> Unit)? = null`, `titleNote: String? = null`. When `titleNote == null` and `onTitleLongPress == null` the existing title `Text` call is unchanged. Else: title gets `pointerInput(Unit) { detectTapGestures(onLongPress = { current() }) }` (via `rememberUpdatedState`), and the note shows under the title (`bodySmall` 12sp, `colorScheme.outline`) in a `Column(Modifier.weight(1f))`. Not exposed to TalkBack (debug tool).
+- H5 `HistoryScreen.kt`: new last param `onDayClick: ((CalendarDay) -> Unit)? = null`, passed to `CalendarCard` and `DayCell`; when non-null the cell Box gets `.clickable { onDayClick(day) }` placed before `clearAndSetSemantics` (so the click action survives). Null = modifier chain unchanged.
+- H6 `AppNavHost.kt`: `val admin = AdminHook.tools` at the top. Today: `var adminOpen by rememberSaveable { mutableStateOf(false) }`; `titleNote = admin?.testDateLabel?.collectAsStateWithLifecycle()?.value` (admin is fixed for the process, so the conditional composable call is stable); `onTitleLongPress = admin?.let { { adminOpen = true } }`; `if (adminOpen && admin != null) admin.DateDialog(onChanged = todayViewModel::refreshDate, onDismiss = { adminOpen = false })`. History: `onDayClick = admin?.let { t -> { day -> t.toggleDay(repository, habitId, day.date, day.done) } }`.
+- Not changed in main: `MainActivity.kt`, `GrimTrackApp.kt`, manifest, `strings.xml`, repository, DAO, `logic/*`, Edit, build files.
+
+### How debug code gets called without main referencing it (no gradle change)
+- Chosen: a debug-only ContentProvider `AdminInitProvider` declared in `app/src/debug/AndroidManifest.xml`. AGP merges a build type's `src/<buildType>/AndroidManifest.xml` automatically, so debug builds get it and release builds do not. Provider `onCreate` runs before `Application.onCreate`, so `AdminHook.tools` is set before `AppContainer` builds the repository and before any ViewModel. `onCreate`: `AdminHook.tools = DebugAdminTools(context!!.getSharedPreferences("admin", MODE_PRIVATE))`; return true. `query/insert/update/delete/getType` return null/0 (unused).
+  ```xml
+  <provider android:name=".admin.AdminInitProvider"
+      android:authorities="${applicationId}.admininit"
+      android:exported="false" />
+  ```
+  Same pattern androidx.startup and LeakCanary use. Not the agent provider (`com.rishi.habits.provider`), different authority, not exported.
+- Alternatives (not chosen):
+  - Debug `Application` subclass via `tools:replace="android:name"` in the debug manifest: needs `GrimTrackApp` made `open` (main change) and duplicates the app class.
+  - `Class.forName("com.rishi.habits.admin.DebugAdminTools")` from main: main code runs in release and names debug code by string.
+  - androidx.startup `Initializer`: new library.
+  - `BuildConfig.DEBUG` checks in main: needs `buildFeatures.buildConfig = true` (gradle change) and still ships the admin code in release.
+- Android 17 (CPH2691, API 37): non-exported provider, `SharedPreferences`, Material 3 `DatePicker`/`AlertDialog` only; no permission, no hidden or restricted API, no background work (ColorOS not involved). Espresso 3.7.0 already works on API 37.
+
+### Where the test date lives
+- `SharedPreferences` file `admin` (on device: `/data/data/com.rishi.habits/shared_prefs/admin.xml`), key `test_date_epoch_day` (Long). Absent = real date. Not in Room, not DataStore. Read once in the provider `onCreate` (tiny file), kept in memory, written with `apply()`.
+- Fixed date (question 1): the test date stays the same across real midnight and restarts until reset. The resume refresh reads `AdminHook.today()`, so it follows it.
+- `nowMillis()` with a test date = test date at the current real time of day in the system zone (`ZonedDateTime.of(testDate, LocalTime.now(zone), zone)`), so `firstDayOf(createdAt, ..., zone)` = the test date. `updated_at` uses the same clock (question 2).
+
+### Debug code (`app/src/debug/java/com/rishi/habits/admin/`)
+- `TestClock.kt` (plain Kotlin, JVM-tested): `class TestClock(load: () -> Long?, save: (Long?) -> Unit, realToday: () -> LocalDate = LocalDate::now, realNow: () -> Instant = Instant::now, zone: () -> ZoneId = ZoneId::systemDefault)` with `override: LocalDate?`, `today()`, `nowMillis()`, `set(date)` (setting the real date clears it, question 3), `plusDays(n)`, `reset()`. Top-level `canToggle(date, today) = !date.isAfter(today)`, `testDateLabel(date, locale)` ("Test date: 5 Dec", pattern "d MMM"), `pickerMillisToDate(millis)` (DatePicker gives UTC midnight millis -> `LocalDate.ofEpochDay(Math.floorDiv(millis, 86_400_000))`, zone-safe).
+- `DayToggle.kt`: `class DayToggle(repository, today: () -> LocalDate)`, `suspend fun toggle(habitId, date, done): Boolean`. Future (vs test today) -> false, no write. Same (habitId, date) already in flight -> false. done -> `undoDone`, else `markDone`. Writes only through the repository, so `updated_at` = clock and `synced = 0` as every write. No schedule check, so X days store a log.
+- `DebugAdminTools.kt`: implements `AdminTools` with `TestClock` over the prefs, a `MutableStateFlow` label updated on every change, `DayToggle`, and one `MainScope()` (process-long, debug only) to launch toggles.
+- `AdminDateDialog.kt`: Material 3 `AlertDialog`: line with the current date, buttons "-1 day", "+1 day", "Pick date" (Material 3 `DatePickerDialog` + `DatePicker`, any date), "Reset to real date", "Close". Each change calls `onChanged()` (= `todayViewModel.refreshDate()`, so Today redraws at once). Plain Material 3 defaults.
+- `AdminInitProvider.kt`.
+- `app/src/debug/AndroidManifest.xml`, `app/src/debug/res/values/admin_strings.xml` (dialog copy and the "Test date: %1$s" format; main `strings.xml` untouched).
+
+### Behaviour notes
+- History follows the test date: it reads `today()` on each emission and is opened from Today after a change (the dialog lives on Today only).
+- Today done button on X days: not possible today. `observeToday` lists a habit only when due that day or already done, so an X day never shows an undone row. A History X-day tick on the test today makes the row appear on Today as done, and Today can undo it. No change planned.
+- How the existing logic treats an X-day tick (Some days = WEEKDAYS):
+  - % (`completion`): counts only `isDueOn` days, so the tick is ignored (already pinned by `CompletionTest.someDays_tickOnXDay_ignored_neverAbove100`).
+  - Streak (`StreakCalculator`): units are scheduled days only, so ignored. It only moves `done.min()` (the start), which adds unmet units before any real run; current and best are unchanged.
+  - Heatmap and History calendar: shown as done (heatmap rule "date in doneDates -> DONE" comes before OFF; calendar tick). Visible, not counted.
+  - `firstDayOf` = min(created day, earliest done): any tick (X day or not) before the created day moves the first day earlier, which adds live days to the % and moves the heatmap dots. Existing rule, not new (question 4).
+  - Daily and X-per-week have no X days.
+- Future cells (after the test today) stay tappable when the hook is set but `DayToggle` refuses them (question 5).
+
+### After a revert
+- Test data stays: habits, logs, and createdAt/updated_at written with a test date stay in Room. Only the tools go.
+- Rows written at a future test date look odd on the real date: a habit created "in the future" has firstDay after today (0% "0/0", heatmap dots); future logs are ignored by streak and % but show as done cells on the heatmap/calendar. Reset the test date and delete test habits before reverting if that matters.
+- `admin.xml` prefs stays on the phone, unread and harmless; gone on uninstall or Clear data.
+
+### ui.md
+- Owner decision: no ui.md change for M3.3. ui.md is not touched.
+
+## Files
+
+### Create (debug source set, absent from release)
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\debug\AndroidManifest.xml`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\debug\java\com\rishi\habits\admin\AdminInitProvider.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\debug\java\com\rishi\habits\admin\DebugAdminTools.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\debug\java\com\rishi\habits\admin\TestClock.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\debug\java\com\rishi\habits\admin\DayToggle.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\debug\java\com\rishi\habits\admin\AdminDateDialog.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\debug\res\values\admin_strings.xml`
+
+### Create (main, inert hook)
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\AdminHook.kt`
+
+### Change (main, hook lines H1-H6)
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\AppContainer.kt` (H1)
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\ui\today\TodayViewModel.kt` (H2)
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\ui\history\HistoryViewModel.kt` (H3)
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\ui\today\TodayScreen.kt` (H4)
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\ui\history\HistoryScreen.kt` (H5)
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\ui\AppNavHost.kt` (H6)
+
+### Tests
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\test\java\com\rishi\habits\AdminHookTest.kt` (JVM, main classes only, runs in debug and release unit tests)
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\testDebug\java\com\rishi\habits\admin\TestClockTest.kt` (JVM, debug only)
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\testDebug\java\com\rishi\habits\admin\DayToggleTest.kt` (JVM, debug only)
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\androidTest\java\com\rishi\habits\admin\AdminScreenTest.kt` (phone, compose rule only, no Room)
+- Why `testDebug`: `./gradlew.bat test` runs only `testDebugUnitTest` here; a test in `src/test` that names a debug class would break the release unit test compile. `src/testDebug` is compiled with `src/test` for the debug variant only (so it can use `FakeHabitDao`). No gradle change. androidTest builds against debug only, so it may name debug classes.
+- Not changed: existing test files (new params have null defaults).
+
+### Docs (separate commit, question 9)
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\docs\plan.md` (this section), `C:\Users\rishi\AndroidStudioProjects\GrimTrack\docs\progress.md`
+
+## Tests to write first
+
+### AdminHookTest (src/test, JVM)
+- `noTools_todayIsSystemDate`: `tools = null` -> `AdminHook.today()` between `LocalDate.now()` read before and after (midnight safe).
+- `noTools_nowMillisIsSystemTime`: between `System.currentTimeMillis()` before and after.
+- `toolsSet_todayAndNowFollowTools`: a fake `AdminTools` (test object; `DateDialog` empty) -> both values follow it. `@After` sets `tools = null`.
+- `todayFactoryDefault_followsHook`: fake tools at Sat 5 Dec 2026; `TodayViewModel.Factory(repo over FakeHabitDao).create(...)` -> `state.value.date` = 5 Dec. Proves H2.
+- `historyFactoryDefault_followsHook`: same for `HistoryViewModel.Factory` -> `month` = Dec 2026 and the calendar `isToday` on 5 Dec. Proves H3.
+
+### TestClockTest (src/testDebug, JVM)
+- `noOverride_realTodayAndRealNow`.
+- `set_savesEpochDay_newInstanceLoadsIt` (restart survives: the save lambda writes a var, a new `TestClock` loads it).
+- `plusDays_minusOne_plusOne_fromRealAndFromOverride`.
+- `setRealDate_clearsOverride` (pins question 3); `reset_savesNull`.
+- `nowMillis_isTestDateAtRealTimeOfDay_inZone`: zone +05:30, real now 23:30 local -> instant in that zone has the test date and 23:30.
+- `addHabit_createdAtFirstDayIsTestDate`: `HabitRepository(FakeHabitDao, clock::nowMillis).addHabit` -> `firstDayOf(createdAt, emptyList(), zone)` = test date; `updatedAt` = same clock.
+- `label_testDate5Dec`: "Test date: 5 Dec" (Locale.UK).
+- `pickerMillis_utcMidnight_isThatDate`: 5 Dec 00:00 UTC millis -> 5 Dec.
+- `canToggle_pastAndToday_yes_future_no`.
+
+### DayToggleTest (src/testDebug, JVM, FakeHabitDao)
+- `past_notDone_marksDone_updatedAtFromClock_syncedFalse`.
+- `past_done_undoes`.
+- `today_toggles`.
+- `future_noWrite_returnsFalse` (insertLog calls 0).
+- `xDay_someDaysHabit_storesLog_percentAndStreakUnchanged`: Mon/Wed/Fri habit, tick Tue -> log stored; `completion(...)` and `StreakCalculator.calculate(...)` equal with and without it.
+- `doubleTap_inFlight_oneWrite` (FakeHabitDao insertLog gate).
+- `beforeCreatedDay_allowed_movesFirstDay` (pins question 4 default).
+
+### AdminScreenTest (phone, few, `createComposeRule`, no Room, no app data touched)
+- `today_noHook_noNoteNoLongPress`: TodayScreen without the new params -> no "Test date" node, title long-press does nothing (release shape).
+- `today_hook_longPressTitle_callsIt_noteShown`.
+- `history_noHook_cellsHaveNoClickAction` (release shape).
+- `history_hook_tapCell_passesDateAndDone`.
+- `dateDialog_plusMinusReset_updatesLabelAndCallsOnChanged`: `DebugAdminTools` over prefs file `admin_test` (cleared in `@After`, never the real `admin` file).
+
+## Phone runs (keep the owner's data)
+- `connectedDebugAndroidTest` uninstalls the app, which wipes data. Not used this module.
+- All existing phone tests use in-memory Room (HabitMigrationTest its own `migration-test.db`), so instrumenting without uninstall leaves the owner's data alone:
+  1. `./gradlew.bat installDebug installDebugAndroidTest` (adb install -r, data kept).
+  2. `adb shell am instrument -w -e class com.rishi.habits.admin.AdminScreenTest com.rishi.habits.test/androidx.test.runner.AndroidJUnitRunner` (adb from the SDK `platform-tools`).
+  3. Optional (question 8): the full suite the same way without `-e class` (expect 112 + 5).
+- Reset the test date before phone tests: the provider also runs in the test process; tests pass their own clocks, but any test using a Factory default would follow an active test date.
+
+## Steps (each ends with a check)
+1. Owner answers the questions; docs committed separately (question 9). Check: answers in docs/progress.md.
+2. Baseline: `./gradlew.bat assembleRelease` on f1c3a49 (never built so far). Check: green; if red for an existing reason, stop and report (no gradle change without owner).
+3. Hook: AdminHookTest red, then `AdminHook.kt`, H1, H2, H3. Check: `./gradlew.bat test` green.
+4. Clock: TestClockTest red, then `TestClock.kt`. Check: `./gradlew.bat testDebugUnitTest` green.
+5. Toggle: DayToggleTest red, then `DayToggle.kt`. Check: `./gradlew.bat testDebugUnitTest` green.
+6. UI: AdminScreenTest written (red: compile), then H4, H5, `AdminDateDialog.kt`, `DebugAdminTools.kt`, `AdminInitProvider.kt`, debug manifest, `admin_strings.xml`, H6. Check: `./gradlew.bat assembleDebug assembleDebugAndroidTest` green.
+7. Release check: `./gradlew.bat test assembleRelease` green; the merged release manifest (under `app/build/intermediates/merged_manifest*/release/`) has no `admininit`; `app/build/tmp/kotlin-classes/release/com/rishi/habits/admin` does not exist. Check: both recorded in docs/progress.md.
+8. Phone: steps in "Phone runs". Check: AdminScreenTest 5/5 on CPH2691, data kept.
+9. Manual on phone (owner): (a) long-press "Wed 2 Dec" -> dialog; +1 day -> "Thu 3 Dec" and "Test date: 3 Dec"; (b) swipe from recents, reopen -> still 3 Dec; (c) add a habit -> its History first day is the test date; (d) streak, ring, heatmap follow -1/+1; (e) History: tap a past day and an X day -> tick on/off, % unchanged for the X day; future day does nothing; (f) reset -> marker gone, real date back. Result in docs/progress.md.
+10. Reviewer (Opus), then ONE code commit "M3.3: debug admin options" with exactly the files in "Files" (code, tests). Docs in their own commit.
+
+## How to revert admin options
+1. Optional first, on the phone: reset the test date; delete test habits if unwanted (data stays otherwise).
+   - Risk: a tick made on a future test date stays after "Reset". Undo future ticks first, and use test habits only (the dialog warns).
+2. `git revert <M3.3 code commit>` (one commit, docs not in it).
+3. Or by hand:
+   - Delete folders `app/src/debug/`, `app/src/testDebug/`, `app/src/androidTest/java/com/rishi/habits/admin/`.
+   - Delete `app/src/main/java/com/rishi/habits/AdminHook.kt` and `app/src/test/java/com/rishi/habits/AdminHookTest.kt`.
+   - H1 `AppContainer.kt`: back to `HabitRepository(database.habitDao())`, drop the import.
+   - H2 `TodayViewModel.kt` and H3 `HistoryViewModel.kt`: Factory default back to `LocalDate::now`, drop the import.
+   - H4 `TodayScreen.kt`: remove `onTitleLongPress`, `titleNote`, the title branch and their imports.
+   - H5 `HistoryScreen.kt`: remove `onDayClick` from `HistoryScreen`, `CalendarCard`, `DayCell`, the `clickable` and its import.
+   - H6 `AppNavHost.kt`: remove `admin`, `adminOpen`, the dialog call, `titleNote`, `onTitleLongPress`, `onDayClick` and their imports.
+4. Check: `./gradlew.bat test assembleDebug assembleRelease` green; `AdminHook` not found under `app/src`.
+5. Left behind on purpose: Room data made with the tools, and the unread `admin.xml` prefs file on the phone.
+
+## Open questions for the owner (defaults in brackets)
+1. Test date: a fixed date (stays put across real midnight and restarts) or an offset in days (moves on with the real date)? [Fixed date.]
+2. `updated_at` also uses the test clock (one clock), not only `createdAt`? [Yes; real time for updated_at would need a second clock in the repository, a bigger main change.]
+3. Stepping or picking onto the real date clears the test date (marker hides)? [Yes.]
+4. History taps before the habit's created day allowed? They move its first day earlier (existing rule), changing % and heatmap. [Allowed, it is a test tool.]
+5. Future cells: clickable but refused in debug code, or not clickable (main would need a date check)? [Refused in debug code; keeps the main hook smaller.]
+6. Admin copy in `app/src/debug/res/values/admin_strings.xml` (English only)? [Yes; main strings.xml untouched.]
+7. ui.md line: owner said no ui.md. Dropped.
+8. Phone runs via `installDebug installDebugAndroidTest` + `adb shell am instrument` (no uninstall, data kept): only AdminScreenTest, or the full suite? [Full suite this way, once, at the end; it does not wipe data.]
+9. Docs (plan.md, progress.md) in a separate commit, so the revert leaves the notes? [Yes.]
+10. Title long-press not offered to TalkBack (debug only)? [Yes.]
+
+## Later (not in M3.3)
+- Admin on History: change the test date from there too
+- Admin seed data ("add 3 sample habits with 30 days of ticks")
+- Clear the `admin.xml` prefs automatically after a revert (not possible without code; uninstall clears it)
+
+
+
+# M3.4: remove the X-per-week frequency
+
+## Goal
+The Edit screen offers only "Every day" and "Some days"; every per-week code path, string and test is gone; old `x_per_week` rows are read as Daily everywhere (Today, History, streak, ring, heatmap, Edit) and saved as Daily when edited; Daily and Some days behaviour, select/delete/reorder and the admin tools are unchanged; `./gradlew.bat test` and the full phone suite are green, and "M3.4" is one code commit that `git revert` undoes alone.
+(Owner decision, Option B, final. Not a PRD module: it narrows the M2 frequency picker.)
+
+## Starting point
+- HEAD f1c3a49 (M3.2). M3.3 (debug admin options) is built but uncommitted; its review fixes are pending (TestClock API 31 fix, the no-op test, the plan sentence, a warning in the dialog).
+- M3.3 last run: `test` 237/237, phone 117/117 (via `am instrument`, data kept).
+- M3.4 touches files M3.3 also touches: `TodayScreen.kt`, `TodayViewModel.kt`, `HistoryViewModel.kt`, `HistoryScreen.kt`, `AppNavHost.kt`, and `app/src/testDebug/.../DayToggleTest.kt` (M3.3 file, calls `StreakCalculator.calculate(..., firstDay)`). See "Commit order".
+
+## Owner decisions (recorded, final)
+- Users pick Daily or Some days (weekday bitmask) only.
+- Delete: weekly streak units, the weeks unit, the partial-first-week rule (`firstDay` param of `StreakCalculator.calculate`, `isPartialFirstWeek`), per-week branches of `completion` (shortfall, weekly target) and of the heatmap, `inWeeks` (TodayRow, History, badge), the "weeks" plurals, the per-week stepper and its strings.
+- Keep `firstDayOf`: it is NOT only for the first-week rule. It also feeds the heatmap BEFORE dots, `completion` live days, the History calendar `inRange` and month range, and the admin tests (`DayToggleTest`, `TestClockTest`). Only its use in `HabitRepository.streakFor` goes (it fed only the streak's first-week rule).
+- Keep the `freq_days` and `target_count` columns. `target_count` has no per-week use in code today (only the entity default 1), so nothing to remove there. `freq_days` per-week uses go (`HabitForm.perWeek`, the `require(1..7)`, weekly target); its Some days mask use stays.
+- Legacy rows (`freq_type = 'x_per_week'`): read as `FreqType.DAILY` in `FreqType.fromDb`. No migration, no schema change, row stays as stored until edited. Truly unknown values still throw `IllegalStateException("Unknown freq_type: ...")`.
+- CLAUDE.md scope line: "daily/weekday/X-per-week" -> "daily/weekday" (owner approved this one edit). docs/prd.md line 14 has the same wording ("Frequency: daily, specific weekdays, or X times per week") -> "Frequency: daily or specific weekdays".
+
+## Design (coder follows unless owner says otherwise)
+
+### FreqType (`logic/FreqType.kt`)
+- Enum: `DAILY`, `WEEKDAYS` only.
+- `fromDb`:
+  ```kotlin
+  // x_per_week was removed in M3.4: old rows read as daily. Other unknown values still fail.
+  fun fromDb(value: String): FreqType =
+      if (value == HabitContract.FreqTypes.X_PER_WEEK) DAILY
+      else entries.firstOrNull { it.dbValue == value } ?: error("Unknown freq_type: $value")
+  ```
+- `isDueOn`: `DAILY -> true`, `WEEKDAYS -> isScheduled(...)`. Comment about X_PER_WEEK removed.
+- Removing the enum entry makes every remaining `X_PER_WEEK` use a compile error: the compiler is the checklist.
+
+### Contract (`provider/HabitContract.kt`): no change
+- It exposes freq values: `HabitContract.FreqTypes.DAILY = "daily"`, `WEEKDAYS = "weekdays"`, `X_PER_WEEK = "x_per_week"`. There is no ContentProvider yet (M5).
+- `X_PER_WEEK` stays: `fromDb` uses it to recognise legacy rows, and old rows in the DB still hold that string. A later agent reading raw `freq_type` could still see it (see Later).
+
+### StreakCalculator (`logic/StreakCalculator.kt`)
+- Signature back to `calculate(freqType, freqDays, doneDates, today)` (no `firstDay`).
+- Remove: the `require(freqDays in 1..7)`, the `X_PER_WEEK` branch, `weekStart`, imports `DayOfWeek`, `TemporalAdjusters`; KDoc lines about x_per_week and firstDay.
+- DAILY and WEEKDAYS branches and `countRuns` byte-for-byte unchanged.
+
+### Completion (`logic/Completion.kt`)
+- `completion(...)`: keep only the day loop (DAILY/WEEKDAYS body, unchanged), drop the `when` and the `X_PER_WEEK` branch.
+- Remove `isPartialFirstWeek`, private `weekStart`, imports `DayOfWeek`, `TemporalAdjusters`.
+- Keep `Completion` and `firstDayOf` unchanged.
+
+### Heatmap (`logic/Heatmap.kt`)
+- Rule `freqType == FreqType.WEEKDAYS && !isDueOn(...) -> OFF` becomes `!isDueOn(freqType, freqDays, date) -> OFF`. The WEEKDAYS guard existed only to keep per-week days from being OFF; DAILY is always due, so the result is the same for both remaining types (pinned by the unchanged daily and someDays HeatmapTest cases).
+- `CalendarMonth.kt`: no change.
+
+### Repository (`data/HabitRepository.kt`)
+- `streakFor(habitId, today)`: drop `zone` param and the `firstDayOf` call (only used for the removed rule); call `calculate` with 4 args. Drop imports `firstDayOf`, `ZoneId` if unused (question 5). No main caller.
+- `observeToday`: unchanged (legacy rows are due every day via `fromDb` -> DAILY).
+
+### Edit (`ui/edit/`)
+- `HabitForm.kt`: remove `perWeek`, `withPerWeek`, `DEFAULT_PER_WEEK`, `PER_WEEK_RANGE`, the X_PER_WEEK branches in `isValid` and `freqDays`; `fromEntity` drops the `perWeek` line. Top comment: "Keeps the mask while the type changes; saves only the selected type."
+- Legacy row in Edit (pinned by tests): `fromEntity` gets `freqType = DAILY` from `fromDb`, so the form opens as **Every day**, `weekdayMask = 0` (the stored per-week count is not read as a mask), name, icon, colour as stored, `isValid` true. Save -> `applyTo` writes `freq_type = "daily"`, `freq_days = 0`, keeps id, createdAt, sortOrder, reminderTime, archived; `updated_at`/`synced` set by the repository as every write. If the owner taps "Some days" first, the mask starts Mon-Fri (existing `withFreqType` rule). If the owner opens and backs out, the row stays `x_per_week` (still read as Daily).
+- `EditHabitViewModel.kt`: remove `onPerWeekChange`.
+- `EditHabitScreen.kt`: remove `onPerWeekChange` param, the `X_PER_WEEK` branch, the third segment (`FrequencyPicker` lists 2 options; `itemShape(index, options.size, ...)` already adapts), `PerWeekStepper`, import `pluralStringResource` (only the stepper used it). Preview call drops `onPerWeekChange`.
+- `ui/AppNavHost.kt`: remove `onPerWeekChange = vm::onPerWeekChange` (line 112). Nothing else there.
+- ui.md: read it first (CLAUDE.md rule). It has no per-week text; no ui.md change.
+
+### Today (`ui/today/`)
+- `TodayViewModel.kt`: `TodayRow.inWeeks` removed; `toRow` drops `inWeeks` and passes 4 args to `calculate`; `firstDay` still computed (heatmap, completion). Comment line 33: "current streak (days)".
+- `TodayScreen.kt`: `StreakBadge(streak, modifier)` always `R.plurals.today_streak_days`; call site line 543; `previewRow` drops `inWeeks` and the `firstDay` arg to `calculate`.
+
+### History (`ui/history/`)
+- `HistoryViewModel.kt`: remove `HistoryUiState.streakInWeeks` (and the class body braces); `calculate` with 4 args. `firstDay` still used for the month range and calendar.
+- `HistoryScreen.kt`: `StreakBlock(streak, animationsOn)` always `R.plurals.streak_days`; call site line 122.
+
+### Resources
+- `res/values/strings.xml`: delete `freq_per_week`, plurals `per_week_count`, `per_week_less`, `per_week_more`, plurals `streak_weeks`, plurals `today_streak_weeks`.
+- Delete `res/drawable/ic_remove.xml` (only the stepper used it; `ic_add` stays, Today uses it) (question 4).
+
+### Behaviour change for legacy habits (owner should know)
+- A legacy per-week habit becomes a daily one at once: streak counts days not weeks (non-done days now break it), the ring counts every day since its first day as live (the % will usually drop), the heatmap is unchanged (it already showed every day as due), Today shows it every day (unchanged), History unit says "days". Logs are untouched.
+
+## Files
+
+### Change (main)
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\logic\FreqType.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\logic\StreakCalculator.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\logic\Completion.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\logic\Heatmap.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\data\HabitRepository.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\ui\edit\HabitForm.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\ui\edit\EditHabitViewModel.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\ui\edit\EditHabitScreen.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\ui\AppNavHost.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\ui\today\TodayViewModel.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\ui\today\TodayScreen.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\ui\history\HistoryViewModel.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\java\com\rishi\habits\ui\history\HistoryScreen.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\res\values\strings.xml`
+
+### Delete (main)
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\main\res\drawable\ic_remove.xml`
+
+### Not changed (checked)
+- `provider/HabitContract.kt` (see above), `data/HabitEntity.kt`, `data/Migrations.kt`, `data/HabitDatabase.kt`, `app/schemas/**` (1.json, 2.json: `freq_days`, `target_count` stay), `logic/CalendarMonth.kt`, `AdminHook.kt`, everything in `app/src/debug/`, build files, `.claude/rules/ui.md`.
+
+### Tests (JVM, `app/src/test/java/com/rishi/habits/`)
+- `logic/FreqTypeTest.kt`, `logic/StreakCalculatorTest.kt`, `logic/CompletionTest.kt`, `logic/HeatmapTest.kt`, `ui/edit/HabitFormTest.kt`, `ui/edit/EditHabitViewModelTest.kt`, `ui/today/TodayViewModelTest.kt`, `ui/history/HistoryViewModelTest.kt`
+- `C:\Users\rishi\AndroidStudioProjects\GrimTrack\app\src\testDebug\java\com\rishi\habits\admin\DayToggleTest.kt` (M3.3 file: only drop the `firstDay` arg in 2 `calculate` calls, lines 85 and 93; the test's meaning is unchanged)
+
+### Tests (phone, `app/src/androidTest/java/com/rishi/habits/`)
+- `data/HabitRepositoryTest.kt`, `ui/edit/EditHabitScreenTest.kt`, `ui/history/HistoryScreenTest.kt`, `ui/today/TodayScreenTest.kt`
+
+### Docs
+- In the code commit (so a revert restores the scope wording with the code, question 6): `C:\Users\rishi\AndroidStudioProjects\GrimTrack\CLAUDE.md` (line 42 only), `C:\Users\rishi\AndroidStudioProjects\GrimTrack\docs\prd.md` (line 14 only).
+- Separate docs commit: `docs/plan.md` (this section), `docs/progress.md`.
+- Older plan sections (M3.1 delta, delta 2) still describe per-week rules and list "2 of 3 this week" under Later: left as history, not edited. Those Later items are dropped with this module.
+
+## Tests to write first (they compile on the current code and fail for the right reason)
+Legacy rows are built with the raw string `"x_per_week"` (or `HabitContract.FreqTypes.X_PER_WEEK`), never `FreqType.X_PER_WEEK`, so they survive the enum removal.
+- `FreqTypeTest.fromDb_legacyXPerWeek_readsAsDaily`: `fromDb("x_per_week") == DAILY`. Red now (returns X_PER_WEEK). `fromDb_unknownValue_throwsIllegalState` stays as is (still green) and proves unknown values still throw.
+- `HabitFormTest.fromEntity_legacyPerWeek_opensAsDaily_savesDaily`: stored `x_per_week`, freqDays 3, colour/icon/name set -> form `freqType == DAILY`, `weekdayMask == 0`, `isValid()`, name/icon/color as stored; `applyTo(stored)` -> `freqType "daily"`, `freqDays 0`, id/createdAt/sortOrder/reminderTime kept. Red now.
+- `EditHabitViewModelTest.legacyPerWeek_opensAsDaily_saveStoresDaily`: FakeHabitDao habit `x_per_week`/3 -> after load `state.form.freqType == DAILY`, `loading false`; `save("")` -> stored row `"daily"`, `0`, `updatedAt == now`, `synced false`. Red now.
+- `TodayViewModelTest.legacyPerWeek_rowIsDaily_streakDaysCompletionDaily` (rewrite of `perWeek_createdSunday_partialWeekStreakZero_completionCountsTick`): created Sun 13 Dec UTC, `x_per_week`/3, done 13 and 14, today 14 -> streak 2, completion (2, 2), no OFF cell. Red now (streak 0).
+- `TodayViewModelTest.legacyPerWeekHabit_shownEveryDay` (rewrite of `xPerWeekHabit_shownEveryDay`, raw string): shown Mon..Sun. Green now and after (behaviour kept).
+- `HistoryViewModelTest.legacyPerWeek_streakInDays` (rewrite of `perWeek_createdSunday_streakMatchesToday`): same data -> `Streak(2, 2)`. Red now.
+- `HabitRepositoryTest.streakFor_legacyPerWeek_countsAsDaily` (phone; rewrite of `streakFor_perWeekCreatedMidWeek_partialFirstWeekIgnored`): `x_per_week`/3, done 13 and 14 Dec, `streakFor(id, 14 Dec)` -> `Streak(2, 2)`. Written in step 2, run in step 7.
+- `EditHabitScreenTest.frequencyPicker_onlyEveryDayAndSomeDays` (phone): "Every day" and "Some days" exist, "Per week" does not. Written in step 3 (needs the new screen signature).
+
+## Tests to delete or edit with the code (so nothing is left red)
+Delete only in step 3, in the same change as the code they test.
+
+JVM:
+- `logic/StreakCalculatorTest.kt` delete 16: `xPerWeek_freqDaysOutOfRange_throws`, `xPerWeek_freqDaysOutOfRange_noLogs_throws`, `xPerWeek_threeWeeksMeetingTarget_currentThree`, `xPerWeek_currentWeekNotMetYet_doesNotBreak`, `xPerWeek_pastWeekBelowTarget_breaksCurrent`, `xPerWeek_acrossYearBoundary_countsBothWeeks`, `perWeek_createdSunday_oneTick_partialWeekAddsNothing`, `perWeek_createdWednesday_partialWeekWithThreeTicks_addsNothing`, `perWeek_createdWednesday_partialWeekTicks_thenMetWeek_isOne`, `perWeek_createdWednesday_noTickFirstWeek_notAdded_notBroken`, `perWeek_createdWednesday_shortPartialWeek_neverBreaks`, `perWeek_createdMonday_fullFirstWeek_metAddsOne`, `perWeek_createdMonday_shortFirstWeek_breaks`, `perWeek_secondWeekShort_breaks`, `perWeek_currentWeekIsPartialFirstWeek_isZero`, `daily_firstDayIgnored` (param gone). Remove helpers `perWeek`, `perWeekFrom`, `d`, `days`, the first-week comment, unused imports (`assertThrows`). Edit: `noLogs_currentAndBestZero` and `best_neverLessThanCurrent` drop their per-week line. All 14 daily/weekdays tests unchanged.
+- `logic/CompletionTest.kt` delete 15: all `perWeek_*` tests (currentWeek_eachTickAddsOneOne, finishedWeekMet_doneOverDone, extraTicksCount_fiveOfFive, finishedWeekShort_addsShortfall, shortWeekThenMetWeek, createdSunday_oneTick_isOneOne, createdSunday_noTick_isZeroZero_percentZero, createdWednesday_oneTick_countsOneOne_noShortfall, createdWednesday_noTick_noShortfall, createdWednesday_secondWeekNotExempt, createdMonday_normalRule, createdMidWeek_stillCurrentWeek_onlyTicks, targetSeven_createdMondayFullWeek_createdSundayPartial, doneDatesAfterToday_ignored, weekStraddlingNovToDec_groupsMonToSun) and the `perWeek` helper. Edit: `createdAfterToday_afterZoneChange_isZeroZero` drops its 2 per-week asserts and comments; header comment "Weeks start..." trimmed. Daily/someDays and `firstDayOf_*` tests unchanged.
+- `logic/FreqTypeTest.kt` delete `isDueOn_xPerWeek_everyDay`; edit `fromDb_mapsContractValues` (drop the `x_per_week` line; the `entries.all` round-trip line stays).
+- `logic/HeatmapTest.kt` delete `perWeek_noOff_pastDueFutureFuture`.
+- `ui/edit/HabitFormTest.kt` delete `perWeek_countOutOfRange_invalid`, `withPerWeek_staysInOneToSix`, `toEntity_perWeek_freqDaysIsCount`, `fromEntity_perWeekOutOfRange_clampedAndValid`. Edit: `toEntity_daily_freqDaysZero` (drop `perWeek = 4`); `switchType_keepsMaskAndCount_savesOnlySelected` -> `switchType_keepsMask_savesOnlySelected` (Some days Mon/Wed -> Daily -> Some days keeps the mask; Daily saves freqDays 0).
+- `ui/edit/EditHabitViewModelTest.kt` edit `new_save_insertsHabitAndFinishes`: `onFreqTypeSelect(WEEKDAYS)` instead of X_PER_WEEK + `onPerWeekChange(4)`; assert `"weekdays"` and `freqDays == 31` (Mon-Fri default).
+- `ui/today/TodayViewModelTest.kt` delete `perWeekRow_inWeeksTrue`, `perWeekStreak_lastWeekThreeOfThree_thisWeekInProgress_isOneWeek`; rewrite the 2 listed above.
+- `ui/history/HistoryViewModelTest.kt` delete `perWeekHabit_streakUnitIsWeeks`; rewrite the 1 listed above.
+- `testDebug/.../admin/DayToggleTest.kt` edit `xDay_someDaysHabit_storesLog_percentAndStreakUnchanged`: `calculate(..., today)` without `firstDay` (2 calls). Other admin tests (`TestClockTest`, `AdminHookTest`) unchanged.
+
+Phone:
+- `ui/edit/EditHabitScreenTest.kt` delete `perWeek_minusDisabledAtOne_plusDisabledAtSix`, `perWeek_atSix_plusDisabled`; remove `onPerWeekChange = {}` (lines 53, 79); add the new test.
+- `ui/history/HistoryScreenTest.kt` delete `perWeek_showsWeeksUnit`; `state()` helper `freqDays = 0` (no X_PER_WEEK check). `showsCurrentAndBest` still asserts "days".
+- `ui/today/TodayScreenTest.kt` delete `streakBadge_perWeek_saysWeeks`; `row()` helper drops the `inWeeks` param and positional arg (TodayRow is built positionally: habit, done, streak, heatmap, completion).
+- `data/HabitRepositoryTest.kt` rewrite the 1 listed above.
+- Unchanged: `TodayDoneWhenTest`, `HistoryDoneWhenTest`, `TodaySelectReorderDoneWhenTest`, `HabitDaoTest`, `HabitMigrationTest`, `admin/AdminScreenTest` (they use DAILY/WEEKDAYS only).
+
+Expected counts (coder records the real ones): JVM about 237 - 40 + 3 = 200; phone about 117 - 4 + 1 = 114.
+
+## Risks to the other logic and how each is covered
+- Daily / Some days streak (signature change): branches untouched; 14 StreakCalculatorTest daily/weekdays tests unchanged; TodayViewModelTest `sevenSeededDays_*`, `markDone_updatesStreak*`; HistoryViewModelTest `sevenSeededDays_*`, `brokenStreak_keepsBest`; HabitRepositoryTest `streakFor_*`; phone DoneWhen tests.
+- Completion ring: day loop untouched; CompletionTest daily/someDays tests; TodayViewModelTest `row_completion_fromLogs`, `toggleToday_*`; TodayScreenTest ring tests; TodayDoneWhenTest numbers.
+- Heatmap (OFF rule simplified): all HeatmapTest daily/someDays cases unchanged, incl. OFF and BEFORE ones; TodayDoneWhenTest X/dot pixels.
+- History (unit always days): HistoryScreenTest `showsCurrentAndBest` ("days"), zero-streak and calendar tests; HistoryDoneWhenTest.
+- Select / delete / reorder (TodayRow shape): M3.2 TodayViewModelTest (19), TodayScreenTest selection/drag tests, TodaySelectReorderDoneWhenTest, all unchanged except the `row()` helper.
+- Admin tools: DayToggleTest (edited call only), TestClockTest, AdminHookTest, AdminScreenTest; `assembleRelease` still green; admin hook lines H1-H6 not touched by M3.4.
+- Legacy rows: `fromDb` legacy test; Edit legacy tests (form + VM); Today/History/repository legacy tests; unknown value still throws (existing test).
+- Missed reference: removing the enum entry turns every use into a compile error; plus the grep in step 5.
+
+## Phone runs (keep the owner's data)
+- Never `connectedDebugAndroidTest`, `adb uninstall`, or `pm clear`.
+- `./gradlew.bat installDebug installDebugAndroidTest`, then
+  `C:\Users\rishi\AppData\Local\Android\Sdk\platform-tools\adb.exe shell am instrument -w com.rishi.habits.test/androidx.test.runner.AndroidJUnitRunner` (full suite; `-e class <name>` for one class).
+- Before and after: `adb shell run-as com.rishi.habits ls -l databases` listing recorded (same files, app not reinstalled from scratch). All phone tests use in-memory Room or their own test DB file.
+- Reset any admin test date first (M3.3 note).
+
+## Steps (each ends with a check)
+1. Precondition: M3.3 review fixes done, M3.3 code commit and M3.3 docs commit made (question 1). Check: `git status` shows no M3.3 files; `./gradlew.bat test` green, count recorded as the baseline.
+2. Red tests: write the 6 JVM legacy tests above (raw `"x_per_week"`) and the HabitRepositoryTest rewrite. Check: `./gradlew.bat test` -> exactly the 5 expected reds (FreqType, HabitForm, EditVM, TodayVM streak, HistoryVM), `legacyPerWeekHabit_shownEveryDay` green; `assembleDebugAndroidTest` compiles.
+3. Remove (one compile unit, compiler-guided): delete/edit the tests in "Tests to delete or edit", add `EditHabitScreenTest.frequencyPicker_onlyEveryDayAndSomeDays`, then change the code in this order: `FreqType.kt`, `StreakCalculator.kt`, `Completion.kt`, `Heatmap.kt`, `HabitRepository.kt`, `HabitForm.kt`, `EditHabitViewModel.kt`, `EditHabitScreen.kt` (read ui.md first), `AppNavHost.kt`, `TodayViewModel.kt`, `TodayScreen.kt`, `HistoryViewModel.kt`, `HistoryScreen.kt`, `strings.xml`, delete `ic_remove.xml`, `DayToggleTest.kt`. Check: `./gradlew.bat test` green incl. the step 2 tests; `./gradlew.bat assembleDebug assembleDebugAndroidTest assembleRelease` green.
+4. Unused code: remove imports made unused by these edits only. Check: build has no new "unused" warnings in the touched files.
+5. Leftover grep over `app/src` for `X_PER_WEEK|x_per_week|perWeek|PerWeek|per_week|inWeeks|InWeeks|isPartialFirstWeek|streak_weeks|today_streak_weeks|ic_remove`. Check: hits only in `FreqType.fromDb` (legacy line), `HabitContract.kt`, and the legacy tests.
+6. Docs scope: CLAUDE.md line 42 -> `Add/edit/delete habit, daily/weekday, mark done + undo,`; docs/prd.md line 14 -> `- Frequency: daily or specific weekdays`. Check: `git diff CLAUDE.md docs/prd.md` shows exactly those 2 lines.
+7. Phone: "Phone runs". Check: full suite green (about 114), DB listing unchanged, app data kept.
+8. Manual on phone (owner): (a) Edit new habit: only "Every day" and "Some days", Some days shows the day row; (b) existing Daily and Some days habits: streak badge, ring, heatmap, History same as before the build; (c) long-press select, delete, drag reorder still work; (d) debug admin dialog still works; (e) if a per-week habit exists: shown every day, streak in days, Edit opens as "Every day", Save keeps name/icon/colour; (f) dark and light. Result in docs/progress.md.
+9. Reviewer (Opus), then ONE code commit "M3.4: remove X-per-week frequency" with the files in "Files" (code, tests, CLAUDE.md, prd.md). Then a separate docs commit (plan.md, progress.md).
+
+## Commit order (question 1)
+1. "M3.3: debug admin options" code commit, after its 4 review fixes (code + tests only).
+2. M3.3 docs commit.
+3. "M3.4: remove X-per-week frequency" code commit (+ CLAUDE.md, prd.md).
+4. M3.4 docs commit.
+- Why: each feature stays one revertable commit. Doing M3.4 first, or mixing them, would put M3.4 edits into the M3.3 hook files and make "revert admin options" a hand job.
+
+## How to revert M3.4
+- `git revert <M3.4 code commit>`: restores per-week code, tests, strings, `ic_remove.xml` and the CLAUDE.md/prd.md wording. No DB change to undo: rows saved as daily after M3.4 stay daily; untouched legacy rows read as per-week again.
+- Reverting M3.3 later while M3.4 is in: expect one conflict, `DayToggleTest.kt` (modified by M3.4, deleted by the M3.3 revert): resolve with `git rm` on it. Other files: M3.3 hook hunks and M3.4 hunks do not overlap (checked: H2/H3 are the Factory defaults and the AdminHook import; M3.4 edits `inWeeks`, `streakInWeeks`, `calculate` calls, the badge/StreakBlock, and `onPerWeekChange` in the edit route). Or revert M3.4 first, then M3.3.
+
+## Open questions for the owner (defaults in brackets)
+1. Order: finish the M3.3 review fixes and commit M3.3 (code-only, then docs) before starting M3.4? [Yes, as in "Commit order".]
+2. Is there any per-week habit on the phone now? If yes, its streak switches from weeks to days and its % will usually drop at once. [Accept; the owner can edit it to Some days.]
+3. Legacy row opened in Edit: show "Every day" with mask empty (Some days then starts Mon-Fri), stored per-week count ignored? [Yes.]
+4. Delete `res/drawable/ic_remove.xml` (only the stepper used it)? [Yes.]
+5. `HabitRepository.streakFor`: drop the now-unused `zone` param? [Yes; no main caller.]
+6. CLAUDE.md and prd.md edits inside the M3.4 code commit, so a revert restores the wording with the code? [Yes.]
+7. `HabitContract.FreqTypes.X_PER_WEEK` kept unchanged (needed to read legacy rows)? [Yes, no Contract change.]
+
+## Later (not in M3.4)
+- M5 ContentProvider: return legacy `x_per_week` rows to the agent as `daily` (via `FreqType.fromDb`), not the raw string
+- Optional one-off cleanup migration rewriting `x_per_week` rows to `daily` (needs a DB version bump; owner said no)
+

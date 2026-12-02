@@ -1,19 +1,24 @@
-# Test report: M3.2 final (select, delete many, reorder, month label and dots, review fixes)
+# M3.3 Test Report (debug admin options)
 
 Date: 2026-12-02
-Result: PASS
+Result: PASS (laptop 237/237, phone 117/117, release has no admin provider or debug tools)
 
-## Commands
-- `./gradlew.bat test --rerun-tasks`: BUILD SUCCESSFUL
-- `./gradlew.bat connectedDebugAndroidTest` on CPH2691 (Android 17): BUILD SUCCESSFUL (app data wiped by the run, as accepted)
-- `./gradlew.bat installDebug`: BUILD SUCCESSFUL
+## Laptop unit tests
+- Command: `./gradlew.bat test --rerun-tasks`
+- Result: BUILD SUCCESSFUL. 237 tests, 0 failures, 0 errors, 0 skipped.
 
-## Unit tests (app/build/test-results/testDebugUnitTest)
-- 215 tests, 0 failures, 0 errors, 0 skipped
+## Phone instrumentation tests (CPH2691, serial 19786a75)
+- Install: `./gradlew.bat installDebug installDebugAndroidTest` (data kept, no uninstall or pm clear).
+- Run: `adb shell am instrument -w com.rishi.habits.test/androidx.test.runner.AndroidJUnitRunner`
+- Result: OK (117 tests). No failures.
+- Safety check: HabitMigrationTest uses its own file `migration-test.db`, not the app's `habits.db`.
 
-## Instrumented tests (app/build/outputs/androidTest-results/connected/debug/TEST-CPH2691 - 17.xml)
-- 112 tests, 0 failures, 0 errors, 0 skipped
-- Suites: ExampleInstrumentedTest 1, HabitDaoTest 12, HabitMigrationTest 4, HabitRepositoryTest 21, EditHabitScreenTest 11, HistoryDoneWhenTest 1, HistoryScreenTest 10, TodayDoneWhenTest 1, TodayScreenTest 49, TodaySelectReorderDoneWhenTest 2
+## Release build check
+- Command: `./gradlew.bat assembleRelease`, APK `app/build/outputs/apk/release/app-release-unsigned.apk`.
+- `AdminInitProvider`: not found in dex.
+- `DebugAdminTools`: not found in dex.
+- `AdminHook`: found (2 matches). It is the main-source seam (`object AdminHook`, nullable tools, falls back to `LocalDate.now()`), not admin UI code. Note for review.
+- Control: debug APK contains `AdminInitProvider` (3 matches) and `DebugAdminTools` (10 matches).
 
 ## Failures
 None.
