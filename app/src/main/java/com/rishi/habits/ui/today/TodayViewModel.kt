@@ -3,7 +3,6 @@ package com.rishi.habits.ui.today
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.rishi.habits.AdminHook
 import com.rishi.habits.data.AppSettings
 import com.rishi.habits.data.HabitRepository
 import com.rishi.habits.data.HabitEntity
@@ -14,6 +13,7 @@ import com.rishi.habits.logic.HeatCell
 import com.rishi.habits.logic.StreakCalculator
 import com.rishi.habits.logic.completion
 import com.rishi.habits.logic.firstDayOf
+import com.rishi.habits.logic.habitDay
 import com.rishi.habits.logic.heatmap
 import com.rishi.habits.logic.moved
 import kotlinx.coroutines.CancellationException
@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -212,7 +213,9 @@ class TodayViewModel(
         private val repository: HabitRepository,
         private val zone: () -> ZoneId = { ZoneId.systemDefault() },
         private val settings: StateFlow<AppSettings> = MutableStateFlow(AppSettings()),
-        private val today: () -> LocalDate = AdminHook::today,
+        private val today: () -> LocalDate = {
+            habitDay(Instant.now(), ZoneId.systemDefault(), settings.value.rolloverHour)
+        },
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =

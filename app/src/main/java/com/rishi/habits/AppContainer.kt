@@ -14,7 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 // Manual DI: one database and repository for the app.
 class AppContainer(context: Context) {
     val database: HabitDatabase = HabitDatabase.getInstance(context)
-    val repository: HabitRepository = HabitRepository(database.habitDao(), AdminHook::nowMillis)
+    val repository: HabitRepository = HabitRepository(database.habitDao())
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -23,9 +23,4 @@ class AppContainer(context: Context) {
         PreferenceDataStoreFactory.create(scope = scope) { context.preferencesDataStoreFile("settings") },
         scope,
     )
-
-    init {
-        // Today's date follows the rollover hour.
-        AdminHook.rolloverHour = { settings.settings.value.rolloverHour }
-    }
 }

@@ -4,10 +4,7 @@ import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -19,7 +16,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.rishi.habits.AdminHook
 import com.rishi.habits.data.HabitRepository
 import com.rishi.habits.data.SettingsRepository
 import com.rishi.habits.ui.edit.EditHabitScreen
@@ -50,14 +46,12 @@ fun AppNavHost(
 ) {
     val nav = rememberNavController()
     val appSettings by settings.settings.collectAsStateWithLifecycle()
-    val admin = AdminHook.tools
     NavHost(nav, startDestination = TODAY, modifier = modifier) {
         composable(TODAY) {
             val state by todayViewModel.state.collectAsStateWithLifecycle()
             // Only while resumed, so a double tap opens one screen.
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             val resumed = { lifecycle.currentState == Lifecycle.State.RESUMED }
-            var adminOpen by rememberSaveable { mutableStateOf(false) }
             TodayScreen(
                 state = state,
                 onToggle = todayViewModel::onToggle,
@@ -69,14 +63,9 @@ fun AppNavHost(
                 onDeleteSelected = todayViewModel::deleteSelected,
                 onMove = todayViewModel::onMove,
                 onMoveBy = todayViewModel::moveBy,
-                titleNote = admin?.testDateLabel?.collectAsStateWithLifecycle()?.value,
-                onTitleLongPress = admin?.let { { adminOpen = true } },
                 onOpenSettings = { if (resumed()) nav.navigate(SETTINGS) },
                 weekStart = appSettings.weekStart,
             )
-            if (adminOpen && admin != null) {
-                admin.DateDialog(onChanged = todayViewModel::refreshDate, onDismiss = { adminOpen = false })
-            }
         }
         composable(HISTORY_ROUTE, arguments = listOf(navArgument(HABIT_ID) { type = NavType.LongType })) { entry ->
             val habitId = entry.arguments?.getLong(HABIT_ID) ?: NO_ID
@@ -101,7 +90,6 @@ fun AppNavHost(
                 onPreviousMonth = vm::previousMonth,
                 onNextMonth = vm::nextMonth,
                 weekStart = appSettings.weekStart,
-                onDayClick = admin?.let { t -> { day -> t.toggleDay(repository, habitId, day.date, day.done) } },
             )
         }
         composable(

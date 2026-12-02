@@ -3,7 +3,6 @@ package com.rishi.habits.ui.history
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.rishi.habits.AdminHook
 import com.rishi.habits.data.AppSettings
 import com.rishi.habits.data.HabitEntity
 import com.rishi.habits.data.HabitRepository
@@ -13,11 +12,13 @@ import com.rishi.habits.logic.Streak
 import com.rishi.habits.logic.StreakCalculator
 import com.rishi.habits.logic.calendarDays
 import com.rishi.habits.logic.firstDayOf
+import com.rishi.habits.logic.habitDay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -83,9 +84,9 @@ class HistoryViewModel(
     class Factory(
         private val repository: HabitRepository,
         private val habitId: Long,
-        private val today: () -> LocalDate = AdminHook::today,
         private val zone: ZoneId = ZoneId.systemDefault(),
         private val settings: StateFlow<AppSettings> = MutableStateFlow(AppSettings()),
+        private val today: () -> LocalDate = { habitDay(Instant.now(), zone, settings.value.rolloverHour) },
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =

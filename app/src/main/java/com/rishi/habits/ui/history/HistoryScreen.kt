@@ -9,7 +9,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,7 +79,6 @@ fun HistoryScreen(
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     modifier: Modifier = Modifier,
-    onDayClick: ((CalendarDay) -> Unit)? = null,
     weekStart: DayOfWeek = DayOfWeek.MONDAY,
 ) {
     val habit = state.habit
@@ -122,7 +120,7 @@ fun HistoryScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             StreakBlock(state.streak, animationsOn)
-            CalendarCard(state, HabitPalette.shade(habit.color), onPreviousMonth, onNextMonth, onDayClick, weekStart)
+            CalendarCard(state, HabitPalette.shade(habit.color), onPreviousMonth, onNextMonth, weekStart)
         }
     }
 }
@@ -194,7 +192,6 @@ private fun CalendarCard(
     habitColor: Color,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    onDayClick: ((CalendarDay) -> Unit)?,
     weekStart: DayOfWeek,
 ) {
     val locale = LocalConfiguration.current.locales[0]
@@ -246,7 +243,7 @@ private fun CalendarCard(
             Row(Modifier.fillMaxWidth()) {
                 week.forEach { day ->
                     Box(Modifier.weight(1f).height(44.dp)) {
-                        if (day != null) DayCell(day, habitColor, dayFormat, onDayClick)
+                        if (day != null) DayCell(day, habitColor, dayFormat)
                     }
                 }
             }
@@ -255,7 +252,7 @@ private fun CalendarCard(
 }
 
 @Composable
-private fun DayCell(day: CalendarDay, habitColor: Color, dayFormat: DateTimeFormatter, onDayClick: ((CalendarDay) -> Unit)?) {
+private fun DayCell(day: CalendarDay, habitColor: Color, dayFormat: DateTimeFormatter) {
     val date = day.date.format(dayFormat)
     val name = if (day.isToday) stringResource(R.string.calendar_day_today, date) else date
     val description = if (day.done) stringResource(R.string.calendar_day_done, name) else name
@@ -278,7 +275,6 @@ private fun DayCell(day: CalendarDay, habitColor: Color, dayFormat: DateTimeForm
             .fillMaxSize()
             .padding(2.dp)
             .then(todayMarker)
-            .then(if (onDayClick != null) Modifier.clickable { onDayClick(day) } else Modifier)
             .clearAndSetSemantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {

@@ -158,3 +158,10 @@
 - Step 13: `test --rerun-tasks` 234/234 pass. assembleRelease green, no AdminInitProvider in release manifests. Phone: installDebug installDebugAndroidTest + am instrument 127/127 on CPH2691, no uninstall.
 - Not done: step 14 manual phone check (owner), reviewer, commit. Menu uses the default DropdownMenu animation, not the 160-220ms one-easing fade from ui.md. Previews not viewed.
 - M4 settings dropdowns: SettingsScreen.kt Theme/Week starts on/Day ends are 56dp DropdownRow (value right, M3 menu same style as Today menu, selected in accent, Role.DropdownList, desc "Theme, System"); group headers for those three dropped (row label is the header); OptionRow removed; SettingsScreenTest updated + one test per dropdown; ui.md M4 settings line edited (owner approved).
+
+## Restoring admin options
+Admin options (M3.3: debug test date dialog, mark past days) were removed on request. The owner will ask when they want them back.
+- Full admin code is kept in local git tag `admin-options` (the commit just before removal; not pushed).
+- Restore: `git checkout admin-options -- app/src/debug app/src/main/java/com/rishi/habits/AdminHook.kt app/src/androidTest/java/com/rishi/habits/admin app/src/test/java/com/rishi/habits/AdminHookTest.kt app/src/testDebug`
+- Then re-add the hook lines by comparing with the tag: `git diff HEAD admin-options -- app/src/main` (AppContainer clock + rolloverHour, AppNavHost, HistoryScreen, HistoryViewModel, TodayScreen, TodayViewModel).
+- Run `./gradlew.bat test`, then `./gradlew.bat assembleDebug assembleRelease`. Note: in the tag, rollover hour lives in AdminHook.rolloverHour; after removal it is read from settings in the two view model Factories.
