@@ -11,7 +11,7 @@ Goal: a private, offline habit tracker that the owner uses every day, built so t
 ## 3. Scope
 **v1 (MVP)**
 - Add, edit and delete habits (name, icon, color)
-- Frequency: daily, specific weekdays, or X times per week
+- Frequency: daily or specific weekdays
 - Today screen: today's habits, mark done in one tap, undo
 - Streak: current and best
 - History calendar per habit
