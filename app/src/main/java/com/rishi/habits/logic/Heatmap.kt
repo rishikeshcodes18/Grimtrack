@@ -22,7 +22,7 @@ fun heatmap(
             date == null -> if (index < leading) HeatCell.BEFORE else HeatCell.EMPTY
             date in doneDates -> HeatCell.DONE
             date.isBefore(firstDay) -> HeatCell.BEFORE
-            freqType == FreqType.WEEKDAYS && !isDueOn(freqType, freqDays, date) -> HeatCell.OFF
+            !isDueOn(freqType, freqDays, date) -> HeatCell.OFF
             date.isAfter(today) -> HeatCell.FUTURE
             else -> HeatCell.DUE
         }

@@ -27,7 +27,6 @@ import org.junit.runner.RunWith
 import java.time.DayOfWeek.MONDAY
 import java.time.DayOfWeek.WEDNESDAY
 import java.time.LocalDate
-import java.time.ZoneId
 
 @RunWith(AndroidJUnit4::class)
 class HabitRepositoryTest {
@@ -124,16 +123,13 @@ class HabitRepositoryTest {
         assertEquals(Streak(1, 1), repo.streakFor(id, today))
     }
 
-    // Created Sun 13 Dec (UTC): partial first week, ignored for the streak even with a tick,
-    // like Today and History (firstDay = created day).
+    // M3.4: a stored x_per_week row is read as daily, so the streak counts days.
     @Test
-    fun streakFor_perWeekCreatedMidWeek_partialFirstWeekIgnored() = runTest {
-        val utc = ZoneId.of("UTC")
-        val sunday = LocalDate.of(2026, 12, 13)
-        now = sunday.atTime(10, 0).atZone(utc).toInstant().toEpochMilli()
-        val id = repo.addHabit(newHabit().copy(freqType = FreqType.X_PER_WEEK.dbValue, freqDays = 3))
-        repo.markDone(id, sunday)
-        assertEquals(Streak(0, 0), repo.streakFor(id, LocalDate.of(2026, 12, 14), utc))
+    fun streakFor_legacyPerWeek_countsAsDaily() = runTest {
+        val id = repo.addHabit(newHabit().copy(freqType = "x_per_week", freqDays = 3))
+        repo.markDone(id, LocalDate.of(2026, 12, 13))
+        repo.markDone(id, LocalDate.of(2026, 12, 14))
+        assertEquals(Streak(2, 2), repo.streakFor(id, LocalDate.of(2026, 12, 14)))
     }
 
     @Test

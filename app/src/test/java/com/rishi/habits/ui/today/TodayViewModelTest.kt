@@ -233,8 +233,8 @@ class TodayViewModelTest {
     }
 
     @Test
-    fun xPerWeekHabit_shownEveryDay() = runTest(dispatcher) {
-        repo.addHabit(habit("Swim", freqType = FreqType.X_PER_WEEK, freqDays = 3))
+    fun legacyPerWeekHabit_shownEveryDay() = runTest(dispatcher) {
+        dao.insertHabit(habit("Swim").copy(freqType = "x_per_week", freqDays = 3))
         val vm = newViewModel()
         (0L..6L).forEach { day ->
             today = LocalDate.of(2026, 11, 30).plusDays(day)
@@ -287,15 +287,6 @@ class TodayViewModelTest {
     }
 
     @Test
-    fun perWeekRow_inWeeksTrue() = runTest(dispatcher) {
-        repo.addHabit(habit("Swim", freqType = FreqType.X_PER_WEEK, freqDays = 3))
-        repo.addHabit(habit("Walk"))
-        val vm = newUtcViewModel()
-        advanceUntilIdle()
-        assertEquals(listOf(true, false), vm.state.value.habits.map { it.inWeeks })
-    }
-
-    @Test
     fun createdLate_heatmapEmptyBeforeCreatedDay() = runTest(dispatcher) {
         today = dec(15)
         dao.insertHabit(habit("Walk").copy(createdAt = epochMillis(dec(10))))
@@ -333,18 +324,6 @@ class TodayViewModelTest {
         val cells = vm.state.value.habits.single().heatmap
         assertEquals(HeatCell.BEFORE, cells[1])
         assertEquals(HeatCell.DUE, cells[2])
-    }
-
-    // Fix 8: last week 3 of 3, this week not started yet -> 1 week.
-    @Test
-    fun perWeekStreak_lastWeekThreeOfThree_thisWeekInProgress_isOneWeek() = runTest(dispatcher) {
-        val id = repo.addHabit(habit("Swim", freqType = FreqType.X_PER_WEEK, freqDays = 3))
-        listOf(23, 25, 27).forEach { repo.markDone(id, LocalDate.of(2026, 11, it)) }
-        val vm = newUtcViewModel()
-        advanceUntilIdle()
-        val row = vm.state.value.habits.single()
-        assertEquals(1, row.streak)
-        assertTrue(row.inWeeks)
     }
 
     // Fix 4: the zone is read on every mapping, not once.
@@ -408,15 +387,19 @@ class TodayViewModelTest {
     }
 
     @Test
-    fun perWeek_createdSunday_partialWeekStreakZero_completionCountsTick() = runTest(dispatcher) {
+    fun legacyPerWeek_rowIsDaily_streakDaysCompletionDaily() = runTest(dispatcher) {
         today = dec(14)
-        val id = addCreatedDec1(freqType = FreqType.X_PER_WEEK, freqDays = 3, created = dec(13))
+        val id = dao.insertHabit(
+            habit("Swim").copy(freqType = "x_per_week", freqDays = 3, createdAt = epochMillis(dec(13)))
+        )
         repo.markDone(id, dec(13))
+        repo.markDone(id, dec(14))
         val vm = newUtcViewModel()
         advanceUntilIdle()
         val row = vm.state.value.habits.single()
-        assertEquals(0, row.streak)
-        assertEquals(Completion(1, 1), row.completion)
+        assertEquals(2, row.streak)
+        assertEquals(Completion(2, 2), row.completion)
+        assertTrue(row.heatmap.none { it == HeatCell.OFF })
     }
 
     // ---- M3.2: selection, delete many, reorder ----

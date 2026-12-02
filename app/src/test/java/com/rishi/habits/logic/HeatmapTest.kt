@@ -109,15 +109,6 @@ class HeatmapTest {
     }
 
     @Test
-    fun perWeek_noOff_pastDueFutureFuture() {
-        val cells = heatmap(FreqType.X_PER_WEEK, 3, setOf(dec(2)), longAgo, dec15)
-        assertTrue(OFF !in cells)
-        (1..15).forEach { assertTrue("index $it", cells[it] == DUE || cells[it] == DONE) }
-        assertEquals(DONE, cells[2])
-        (16..31).forEach { assertEquals("index $it", FUTURE, cells[it]) }
-    }
-
-    @Test
     fun firstOfMonth_previousMonthNotShown() {
         val cells = daily(setOf(dec(31)), today = LocalDate.of(2027, 1, 1))
         assertTrue(DONE !in cells)

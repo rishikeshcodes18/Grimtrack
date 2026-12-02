@@ -540,7 +540,7 @@ private fun HabitRowCard(
             }
         }
         Column(horizontalAlignment = Alignment.End) {
-            StreakBadge(row.streak, row.inWeeks, Modifier.padding(end = 12.dp, top = 8.dp))
+            StreakBadge(row.streak, Modifier.padding(end = 12.dp, top = 8.dp))
             DoneToggle(done = row.done, name = row.habit.name, color = habitColor, enabled = !selecting, onToggle = onToggle)
         }
     }
@@ -667,13 +667,11 @@ private fun CompletionRing(completion: Completion, color: Color, modifier: Modif
 
 // Small static fire + figure. Fire orange when live, muted grey at 0. Unit only for TalkBack.
 @Composable
-private fun StreakBadge(streak: Int, inWeeks: Boolean, modifier: Modifier = Modifier) {
+private fun StreakBadge(streak: Int, modifier: Modifier = Modifier) {
     val dark = LocalIsDarkTheme.current
     val live = streak > 0
     val muted = MaterialTheme.colorScheme.outline
-    val description = pluralStringResource(
-        if (inWeeks) R.plurals.today_streak_weeks else R.plurals.today_streak_days, streak, streak,
-    )
+    val description = pluralStringResource(R.plurals.today_streak_days, streak, streak)
     val figure = streak.toString()
     Row(
         // Own TalkBack stop: the description is read, the figure Text is cleared.
@@ -759,8 +757,7 @@ private fun previewRow(
     return TodayRow(
         habit = habit,
         done = previewDay in doneDates,
-        streak = StreakCalculator.calculate(freqType, habit.freqDays, doneDates, previewDay, firstDay).current,
-        inWeeks = freqType == FreqType.X_PER_WEEK,
+        streak = StreakCalculator.calculate(freqType, habit.freqDays, doneDates, previewDay).current,
         heatmap = heatmap(freqType, habit.freqDays, doneDates, firstDay, previewDay),
         completion = completion(freqType, habit.freqDays, doneDates, firstDay, previewDay),
     )

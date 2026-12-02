@@ -39,7 +39,7 @@ habit_logs(id, habit_id, date, count, status[done/skip], note,
 - Keep column names in one Contract object so it can move to a shared module
 
 ## MVP scope (do not add more)
-Add/edit/delete habit, daily/weekday/X-per-week, mark done + undo,
+Add/edit/delete habit, daily/weekday, mark done + undo,
 Today screen, streak current+best, reminder, history calendar.
 Not now: widgets, charts, backup, count habits, skip day.
 

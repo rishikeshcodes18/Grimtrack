@@ -30,8 +30,12 @@ class FreqTypeTest {
     fun fromDb_mapsContractValues() {
         assertEquals(FreqType.DAILY, FreqType.fromDb("daily"))
         assertEquals(FreqType.WEEKDAYS, FreqType.fromDb("weekdays"))
-        assertEquals(FreqType.X_PER_WEEK, FreqType.fromDb("x_per_week"))
         assertTrue(FreqType.entries.all { FreqType.fromDb(it.dbValue) == it })
+    }
+
+    @Test
+    fun fromDb_legacyXPerWeek_readsAsDaily() {
+        assertEquals(FreqType.DAILY, FreqType.fromDb("x_per_week"))
     }
 
     @Test
@@ -50,10 +54,5 @@ class FreqTypeTest {
         val mask = weekdayMask(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)
         val due = (0L..6L).map { isDueOn(FreqType.WEEKDAYS, mask, monday.plusDays(it)) }
         assertEquals(listOf(true, false, true, false, false, false, false), due)
-    }
-
-    @Test
-    fun isDueOn_xPerWeek_everyDay() {
-        (0L..6L).forEach { assertTrue(isDueOn(FreqType.X_PER_WEEK, 3, monday.plusDays(it))) }
     }
 }

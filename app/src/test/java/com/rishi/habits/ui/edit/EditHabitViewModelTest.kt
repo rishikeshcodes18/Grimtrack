@@ -62,16 +62,15 @@ class EditHabitViewModelTest {
         vm.onNameChange("Read")
         vm.onIconSelect("code")
         vm.onColorSelect(HabitPalette.colors[5])
-        vm.onFreqTypeSelect(FreqType.X_PER_WEEK)
-        vm.onPerWeekChange(4)
+        vm.onFreqTypeSelect(FreqType.WEEKDAYS)
         vm.save("")
         advanceUntilIdle()
         val saved = dao.habits.value.single()
         assertEquals("Read", saved.name)
         assertEquals("code", saved.icon)
         assertEquals(HabitPalette.colors[5], saved.color)
-        assertEquals(FreqType.X_PER_WEEK.dbValue, saved.freqType)
-        assertEquals(4, saved.freqDays)
+        assertEquals("weekdays", saved.freqType)
+        assertEquals(31, saved.freqDays)
         assertTrue(vm.state.value.finished)
     }
 
@@ -129,6 +128,23 @@ class EditHabitViewModelTest {
         assertEquals(HabitPalette.colors[3], state.form.color)
         assertEquals(FreqType.WEEKDAYS, state.form.freqType)
         assertEquals(weekdayMask(MONDAY, WEDNESDAY), state.form.weekdayMask)
+    }
+
+    @Test
+    fun legacyPerWeek_opensAsDaily_saveStoresDaily() = runTest(dispatcher) {
+        val id = dao.insertHabit(gym.copy(freqType = "x_per_week", freqDays = 3))
+        now = 7_000L
+        val vm = EditHabitViewModel(repo, id)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.loading)
+        assertEquals(FreqType.DAILY, vm.state.value.form.freqType)
+        vm.save("")
+        advanceUntilIdle()
+        val saved = repo.getHabit(id)!!
+        assertEquals("daily", saved.freqType)
+        assertEquals(0, saved.freqDays)
+        assertEquals(7_000L, saved.updatedAt)
+        assertFalse(saved.synced)
     }
 
     // Delete dialog names the stored habit, not the unsaved edit.

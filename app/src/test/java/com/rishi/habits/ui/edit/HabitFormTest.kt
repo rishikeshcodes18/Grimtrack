@@ -45,24 +45,29 @@ class HabitFormTest {
         assertFalse(valid.copy(freqType = FreqType.WEEKDAYS, weekdayMask = 0).isValid())
     }
 
+    // M3.4: a stored x_per_week row opens as Every day and saves as daily.
     @Test
-    fun perWeek_countOutOfRange_invalid() {
-        val perWeek = valid.copy(freqType = FreqType.X_PER_WEEK)
-        assertFalse(perWeek.copy(perWeek = 0).isValid())
-        assertFalse(perWeek.copy(perWeek = 7).isValid())
-        assertTrue(perWeek.copy(perWeek = 1).isValid())
-        assertTrue(perWeek.copy(perWeek = 6).isValid())
-    }
-
-    @Test
-    fun withPerWeek_staysInOneToSix() {
-        assertEquals(1, valid.withPerWeek(0).perWeek)
-        assertEquals(6, valid.withPerWeek(7).perWeek)
+    fun fromEntity_legacyPerWeek_opensAsDaily_savesDaily() {
+        val legacy = stored.copy(freqType = "x_per_week", freqDays = 3, createdAt = 111L, sortOrder = 4)
+        val form = HabitForm.fromEntity(legacy)
+        assertEquals(FreqType.DAILY, form.freqType)
+        assertEquals(0, form.weekdayMask)
+        assertTrue(form.isValid())
+        assertEquals("Gym", form.name)
+        assertEquals("fitness_center", form.icon)
+        assertEquals(legacy.color, form.color)
+        val back = form.applyTo(legacy)
+        assertEquals("daily", back.freqType)
+        assertEquals(0, back.freqDays)
+        assertEquals(legacy.id, back.id)
+        assertEquals(111L, back.createdAt)
+        assertEquals(4, back.sortOrder)
+        assertEquals(480, back.reminderTime)
     }
 
     @Test
     fun toEntity_daily_freqDaysZero() {
-        val entity = valid.copy(weekdayMask = 5, perWeek = 4).toEntity()
+        val entity = valid.copy(weekdayMask = 5).toEntity()
         assertEquals(FreqType.DAILY.dbValue, entity.freqType)
         assertEquals(0, entity.freqDays)
     }
@@ -76,25 +81,17 @@ class HabitFormTest {
     }
 
     @Test
-    fun toEntity_perWeek_freqDaysIsCount() {
-        val entity = valid.withFreqType(FreqType.X_PER_WEEK).withPerWeek(3).toEntity()
-        assertEquals("x_per_week", entity.freqType)
-        assertEquals(3, entity.freqDays)
-    }
-
-    @Test
     fun withFreqType_weekdaysWithoutMask_startsMonToFri() {
         assertEquals(31, valid.withFreqType(FreqType.WEEKDAYS).weekdayMask)
     }
 
     @Test
-    fun switchType_keepsMaskAndCount_savesOnlySelected() {
+    fun switchType_keepsMask_savesOnlySelected() {
         val monWed = weekdayMask(MONDAY, WEDNESDAY)
         val form = valid.withFreqType(FreqType.WEEKDAYS).copy(weekdayMask = monWed)
-            .withFreqType(FreqType.X_PER_WEEK).withPerWeek(2)
+            .withFreqType(FreqType.DAILY)
             .withFreqType(FreqType.WEEKDAYS)
         assertEquals(monWed, form.weekdayMask)
-        assertEquals(2, form.perWeek)
         assertEquals(0, form.withFreqType(FreqType.DAILY).toEntity().freqDays)
     }
 
@@ -120,16 +117,6 @@ class HabitFormTest {
         assertEquals(0, form.copy(name = "Gym 2").applyTo(old).color)
         val picked = HabitPalette.colors[4]
         assertEquals(picked, form.copy(color = picked).applyTo(old).color)
-    }
-
-    // A per-week count stored outside 1..6 (e.g. 7) loads clamped, so the form stays valid.
-    @Test
-    fun fromEntity_perWeekOutOfRange_clampedAndValid() {
-        val seven = stored.copy(freqType = FreqType.X_PER_WEEK.dbValue, freqDays = 7)
-        val form = HabitForm.fromEntity(seven)
-        assertEquals(6, form.perWeek)
-        assertTrue(form.isValid())
-        assertEquals(1, HabitForm.fromEntity(seven.copy(freqDays = 0)).perWeek)
     }
 
     private val stored = HabitEntity(

@@ -119,14 +119,14 @@ fun HistoryScreen(
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            StreakBlock(state.streak, state.streakInWeeks, animationsOn)
+            StreakBlock(state.streak, animationsOn)
             CalendarCard(state, HabitPalette.shade(habit.color), onPreviousMonth, onNextMonth, onDayClick)
         }
     }
 }
 
 @Composable
-private fun StreakBlock(streak: Streak, inWeeks: Boolean, animationsOn: Boolean) {
+private fun StreakBlock(streak: Streak, animationsOn: Boolean) {
     val dark = LocalIsDarkTheme.current
     val live = streak.current > 0
     val muted = MaterialTheme.colorScheme.outline
@@ -152,10 +152,7 @@ private fun StreakBlock(streak: Streak, inWeeks: Boolean, animationsOn: Boolean)
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = pluralStringResource(
-                    if (inWeeks) R.plurals.streak_weeks else R.plurals.streak_days,
-                    streak.current,
-                ),
+                text = pluralStringResource(R.plurals.streak_days, streak.current),
                 style = MaterialTheme.typography.bodyLarge,
                 color = secondary,
                 modifier = Modifier.alignByBaseline(),

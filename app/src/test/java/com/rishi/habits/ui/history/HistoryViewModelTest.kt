@@ -108,17 +108,6 @@ class HistoryViewModelTest {
     }
 
     @Test
-    fun perWeekHabit_streakUnitIsWeeks() = runTest(dispatcher) {
-        val perWeek = addHabit(FreqType.X_PER_WEEK, 2)
-        val daily = addHabit()
-        val weeksVm = newViewModel(perWeek)
-        val daysVm = newViewModel(daily)
-        advanceUntilIdle()
-        assertTrue(weeksVm.state.value.streakInWeeks)
-        assertFalse(daysVm.state.value.streakInWeeks)
-    }
-
-    @Test
     fun startsOnTodaysMonth_nextDisabled() = runTest(dispatcher) {
         val vm = newViewModel(addHabit())
         advanceUntilIdle()
@@ -235,14 +224,20 @@ class HistoryViewModelTest {
         assertTrue(days.getValue(LocalDate.of(2026, 11, 2)).inRange)
     }
 
-    // Same first-week rule as Today: created Sun 13 Dec, partial week adds nothing.
+    // M3.4: a stored x_per_week row is read as daily, so the streak counts days like Today.
     @Test
-    fun perWeek_createdSunday_streakMatchesToday() = runTest(dispatcher) {
+    fun legacyPerWeek_streakInDays() = runTest(dispatcher) {
         now = millis(LocalDate.of(2026, 12, 13))
-        val id = addHabit(FreqType.X_PER_WEEK, 3)
+        val id = repo.addHabit(
+            HabitEntity(
+                name = "Swim", icon = "ic_walk", color = 0, freqType = "x_per_week", freqDays = 3,
+                reminderTime = null, createdAt = 0L, updatedAt = 0L,
+            )
+        )
         repo.markDone(id, LocalDate.of(2026, 12, 13))
+        repo.markDone(id, LocalDate.of(2026, 12, 14))
         val vm = newViewModel(id, clock = { LocalDate.of(2026, 12, 14) })
         advanceUntilIdle()
-        assertEquals(0, vm.state.value.streak.current)
+        assertEquals(Streak(2, 2), vm.state.value.streak)
     }
 }

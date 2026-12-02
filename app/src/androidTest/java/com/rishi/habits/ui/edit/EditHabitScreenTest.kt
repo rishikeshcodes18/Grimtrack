@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -50,7 +49,6 @@ class EditHabitScreenTest {
                     onColorSelect = onColorSelect,
                     onFreqTypeSelect = {},
                     onDayToggle = onDayToggle,
-                    onPerWeekChange = {},
                     onSave = onSave,
                     onDelete = onDelete,
                 )
@@ -76,7 +74,7 @@ class EditHabitScreenTest {
                     state = EditHabitUiState(form = form, isNew = true, loading = false),
                     onBack = {}, onNameChange = { form = form.copy(name = it) },
                     onIconSelect = { form = form.copy(icon = it) }, onColorSelect = {}, onFreqTypeSelect = {},
-                    onDayToggle = {}, onPerWeekChange = {}, onSave = {}, onDelete = {},
+                    onDayToggle = {}, onSave = {}, onDelete = {},
                 )
             }
         }
@@ -116,18 +114,11 @@ class EditHabitScreenTest {
     }
 
     @Test
-    fun perWeek_minusDisabledAtOne_plusDisabledAtSix() {
-        show(HabitForm(name = "Swim", freqType = FreqType.X_PER_WEEK, perWeek = 1))
-        compose.onNodeWithContentDescription("Fewer").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithContentDescription("More").assertIsEnabled()
-        compose.onNodeWithText("1 time a week").assertExists()
-    }
-
-    @Test
-    fun perWeek_atSix_plusDisabled() {
-        show(HabitForm(name = "Swim", freqType = FreqType.X_PER_WEEK, perWeek = 6))
-        compose.onNodeWithContentDescription("More").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithContentDescription("Fewer").assertIsEnabled()
+    fun frequencyPicker_onlyEveryDayAndSomeDays() {
+        show(HabitForm(name = "Read"))
+        compose.onNodeWithText("Every day").performScrollTo().assertExists()
+        compose.onNodeWithText("Some days").assertExists()
+        compose.onNodeWithText("Per week").assertDoesNotExist()
     }
 
     @Test

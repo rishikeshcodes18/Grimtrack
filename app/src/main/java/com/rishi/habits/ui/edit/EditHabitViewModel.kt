@@ -53,7 +53,6 @@ class EditHabitViewModel(
     fun onColorSelect(color: Int) = updateForm { copy(color = color) }
     fun onFreqTypeSelect(type: FreqType) = updateForm { withFreqType(type) }
     fun onDayToggle(day: DayOfWeek) = updateForm { toggleDay(day) }
-    fun onPerWeekChange(count: Int) = updateForm { withPerWeek(count) }
 
     // defaultName: the selected icon's default name, resolved by the screen.
     fun save(defaultName: String) {

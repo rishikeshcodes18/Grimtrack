@@ -1,10 +1,8 @@
 package com.rishi.habits.logic
 
-import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.temporal.TemporalAdjusters
 
 // All-time done vs live counts. percent is floored, 0 when live = 0.
 data class Completion(val done: Int, val live: Int) {
@@ -15,9 +13,6 @@ data class Completion(val done: Int, val live: Int) {
 fun firstDayOf(createdAtMillis: Long, doneDates: Collection<LocalDate>, zone: ZoneId): LocalDate =
     (doneDates + Instant.ofEpochMilli(createdAtMillis).atZone(zone).toLocalDate()).min()
 
-// Created after Monday: the first week is partial. It adds nothing to the streak and no shortfall to the %.
-fun isPartialFirstWeek(firstDay: LocalDate): Boolean = firstDay.dayOfWeek != DayOfWeek.MONDAY
-
 fun completion(
     freqType: FreqType,
     freqDays: Int,
@@ -27,41 +22,19 @@ fun completion(
 ): Completion {
     var done = 0
     var live = 0
-    when (freqType) {
-        FreqType.DAILY, FreqType.WEEKDAYS -> {
-            var day = firstDay
-            while (!day.isAfter(today)) {
-                if (isDueOn(freqType, freqDays, day)) {
-                    val isDone = day in doneDates
-                    if (day.isBefore(today)) {
-                        live++
-                        if (isDone) done++
-                    } else if (isDone) {
-                        live++
-                        done++
-                    }
-                }
-                day = day.plusDays(1)
+    var day = firstDay
+    while (!day.isAfter(today)) {
+        if (isDueOn(freqType, freqDays, day)) {
+            val isDone = day in doneDates
+            if (day.isBefore(today)) {
+                live++
+                if (isDone) done++
+            } else if (isDone) {
+                live++
+                done++
             }
         }
-        FreqType.X_PER_WEEK -> {
-            val counted = doneDates.filter { !it.isBefore(firstDay) && !it.isAfter(today) }
-            val byWeek = counted.groupingBy { weekStart(it) }.eachCount()
-            val firstWeek = weekStart(firstDay)
-            val thisWeek = weekStart(today)
-            var week = firstWeek
-            while (!week.isAfter(thisWeek)) {
-                val n = byWeek[week] ?: 0
-                done += n
-                live += if (week == thisWeek) n else {
-                    maxOf(n, if (week == firstWeek && isPartialFirstWeek(firstDay)) 0 else freqDays)
-                }
-                week = week.plusWeeks(1)
-            }
-        }
+        day = day.plusDays(1)
     }
     return Completion(done, live)
 }
-
-private fun weekStart(date: LocalDate): LocalDate =
-    date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))

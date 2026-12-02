@@ -109,7 +109,6 @@ fun AppNavHost(repository: HabitRepository, todayViewModel: TodayViewModel, modi
                 onColorSelect = vm::onColorSelect,
                 onFreqTypeSelect = vm::onFreqTypeSelect,
                 onDayToggle = vm::onDayToggle,
-                onPerWeekChange = vm::onPerWeekChange,
                 onSave = vm::save,
                 onDelete = vm::delete,
             )

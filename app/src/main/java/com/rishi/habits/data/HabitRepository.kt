@@ -3,7 +3,6 @@ package com.rishi.habits.data
 import com.rishi.habits.logic.FreqType
 import com.rishi.habits.logic.Streak
 import com.rishi.habits.logic.StreakCalculator
-import com.rishi.habits.logic.firstDayOf
 import com.rishi.habits.logic.isDueOn
 import com.rishi.habits.logic.mergeOrder
 import com.rishi.habits.logic.renumber
@@ -11,7 +10,6 @@ import com.rishi.habits.provider.HabitContract.Status
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.time.LocalDate
-import java.time.ZoneId
 
 // Every write sets updated_at = clock() and synced = false.
 class HabitRepository(
@@ -86,13 +84,11 @@ class HabitRepository(
 
     suspend fun undoDone(habitId: Long, date: LocalDate) = dao.deleteLog(habitId, date.toEpochDay())
 
-    // Same firstDay rule as Today and History (created day in zone or earliest done).
-    suspend fun streakFor(habitId: Long, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Streak {
+    suspend fun streakFor(habitId: Long, today: LocalDate): Streak {
         val habit = dao.getHabitById(habitId) ?: return Streak(0, 0)
         val doneDates = dao.getLogsForHabit(habitId)
             .filter { it.status == Status.DONE }
             .map { LocalDate.ofEpochDay(it.date) }
-        val firstDay = firstDayOf(habit.createdAt, doneDates, zone)
-        return StreakCalculator.calculate(FreqType.fromDb(habit.freqType), habit.freqDays, doneDates, today, firstDay)
+        return StreakCalculator.calculate(FreqType.fromDb(habit.freqType), habit.freqDays, doneDates, today)
     }
 }

@@ -14,13 +14,6 @@
     <string name="edit_frequency">Frequency</string>
     <string name="freq_daily">Every day</string>
     <string name="freq_weekdays">Some days</string>
-    <string name="freq_per_week">Per week</string>
-    <plurals name="per_week_count">
-        <item quantity="one">%d time a week</item>
-        <item quantity="other">%d times a week</item>
-    </plurals>
-    <string name="per_week_less">Fewer</string>
-    <string name="per_week_more">More</string>
     <string name="edit_save">Save</string>
     <string name="edit_delete">Delete habit</string>
     <string name="delete_title">Delete habit</string>
@@ -68,18 +61,10 @@
         <item quantity="one">day</item>
         <item quantity="other">days</item>
     </plurals>
-    <plurals name="streak_weeks">
-        <item quantity="one">week</item>
-        <item quantity="other">weeks</item>
-    </plurals>
     <string name="streak_best">best %1$d</string>
     <plurals name="today_streak_days">
         <item quantity="one">Current streak %1$d day</item>
         <item quantity="other">Current streak %1$d days</item>
-    </plurals>
-    <plurals name="today_streak_weeks">
-        <item quantity="one">Current streak %1$d week</item>
-        <item quantity="other">Current streak %1$d weeks</item>
     </plurals>
     <string name="today_completion_pct">%1$d%%</string>
     <string name="today_completion_fraction">%1$d/%2$d</string>

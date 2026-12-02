@@ -49,7 +49,7 @@ class HistoryScreenTest {
     ) = HistoryUiState(
         habit = HabitEntity(
             id = 1, name = "Walk", icon = "directions_walk", color = 0, freqType = freqType.dbValue,
-            freqDays = if (freqType == FreqType.X_PER_WEEK) 3 else 0, reminderTime = null, createdAt = 0L, updatedAt = 0L,
+            freqDays = 0, reminderTime = null, createdAt = 0L, updatedAt = 0L,
         ),
         streak = streak,
         month = december,
@@ -80,13 +80,6 @@ class HistoryScreenTest {
         compose.onNodeWithTag("streak_best").assertTextEquals("best 12")
         compose.onNodeWithText("Current streak").assertExists()
         compose.onNodeWithText("days").assertExists()
-    }
-
-    @Test
-    fun perWeek_showsWeeksUnit() {
-        show(state(freqType = FreqType.X_PER_WEEK))
-        compose.onNodeWithText("weeks").assertExists()
-        compose.onNodeWithText("days").assertDoesNotExist()
     }
 
     @Test

@@ -31,9 +31,7 @@ data class HistoryUiState(
     val canGoForward: Boolean,
     val loading: Boolean = false,
     val gone: Boolean = false,
-) {
-    val streakInWeeks: Boolean get() = habit?.freqType == FreqType.X_PER_WEEK.dbValue
-}
+)
 
 class HistoryViewModel(
     repository: HabitRepository,
@@ -58,7 +56,7 @@ class HistoryViewModel(
         val shown = (wanted ?: thisMonth).coerceIn(firstMonth, thisMonth)
         HistoryUiState(
             habit = habit,
-            streak = StreakCalculator.calculate(freqType, habit.freqDays, history.doneDates, day, firstDay),
+            streak = StreakCalculator.calculate(freqType, habit.freqDays, history.doneDates, day),
             month = shown,
             days = calendarDays(shown, history.doneDates, freqType, habit.freqDays, firstDay, day),
             canGoBack = shown > firstMonth,

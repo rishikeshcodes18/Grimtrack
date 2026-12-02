@@ -86,7 +86,6 @@ class TodayScreenTest {
         name: String,
         done: Boolean,
         streak: Int = 0,
-        inWeeks: Boolean = false,
         cells: Int = 35,
         completion: Completion = Completion(0, 0),
     ) = TodayRow(
@@ -103,7 +102,6 @@ class TodayScreenTest {
         ),
         done,
         streak,
-        inWeeks,
         List(cells) { if (it in 1..15) HeatCell.DUE else if (it == 0) HeatCell.BEFORE else HeatCell.EMPTY },
         completion,
     )
@@ -213,13 +211,6 @@ class TodayScreenTest {
         hasAnyAncestor(hasTestTag("streak_badge")) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text),
         useUnmergedTree = true,
     )
-
-    @Test
-    fun streakBadge_perWeek_saysWeeks() {
-        show(listOf(row(1, "Swim", false, streak = 1, inWeeks = true)))
-        compose.onNodeWithTag("streak_badge")
-            .assertContentDescriptionEquals("Current streak 1 week")
-    }
 
     @Test
     fun streakBadge_zero_showsZero() {

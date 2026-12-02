@@ -44,7 +44,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -77,7 +76,6 @@ fun EditHabitScreen(
     onColorSelect: (Int) -> Unit,
     onFreqTypeSelect: (FreqType) -> Unit,
     onDayToggle: (DayOfWeek) -> Unit,
-    onPerWeekChange: (Int) -> Unit,
     // Gets the icon's default name, saved when the name is blank.
     onSave: (defaultName: String) -> Unit,
     onDelete: () -> Unit,
@@ -138,7 +136,6 @@ fun EditHabitScreen(
                 when (form.freqType) {
                     FreqType.DAILY -> Unit
                     FreqType.WEEKDAYS -> DayToggles(form.weekdayMask, HabitPalette.shade(form.color), onDayToggle)
-                    FreqType.X_PER_WEEK -> PerWeekStepper(form.perWeek, onPerWeekChange)
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -252,7 +249,6 @@ private fun FrequencyPicker(selected: FreqType, onSelect: (FreqType) -> Unit) {
     val options = listOf(
         FreqType.DAILY to R.string.freq_daily,
         FreqType.WEEKDAYS to R.string.freq_weekdays,
-        FreqType.X_PER_WEEK to R.string.freq_per_week,
     )
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         options.forEachIndexed { index, (type, label) ->
@@ -316,25 +312,6 @@ private fun DayToggles(mask: Int, color: Color, onToggle: (DayOfWeek) -> Unit) {
     }
 }
 
-@Composable
-private fun PerWeekStepper(count: Int, onChange: (Int) -> Unit) {
-    val tint = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { onChange(count - 1) }, enabled = count > HabitForm.PER_WEEK_RANGE.first) {
-            Icon(painterResource(R.drawable.ic_remove), stringResource(R.string.per_week_less), tint = tint)
-        }
-        Text(
-            text = pluralStringResource(R.plurals.per_week_count, count, count),
-            style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 8.dp),
-        )
-        IconButton(onClick = { onChange(count + 1) }, enabled = count < HabitForm.PER_WEEK_RANGE.last) {
-            Icon(painterResource(R.drawable.ic_add), stringResource(R.string.per_week_more), tint = tint)
-        }
-    }
-}
-
 private val previewForm = HabitForm(name = "Gym", icon = "fitness_center", color = HabitPalette.colors[2])
     .withFreqType(FreqType.WEEKDAYS)
 
@@ -346,7 +323,7 @@ private fun EditHabitScreenPreview() {
         EditHabitScreen(
             state = EditHabitUiState(form = previewForm, isNew = false, loading = false, storedName = previewForm.name),
             onBack = {}, onNameChange = {}, onIconSelect = {}, onColorSelect = {}, onFreqTypeSelect = {},
-            onDayToggle = {}, onPerWeekChange = {}, onSave = {}, onDelete = {},
+            onDayToggle = {}, onSave = {}, onDelete = {},
         )
     }
 }

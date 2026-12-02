@@ -82,7 +82,7 @@ class DayToggleTest {
         scheduled.forEach { repo.markDone(id, it) }
         val firstDay = LocalDate.of(2026, 12, 7)
         val before = completion(FreqType.WEEKDAYS, mask, scheduled, firstDay, today) to
-            StreakCalculator.calculate(FreqType.WEEKDAYS, mask, scheduled, today, firstDay)
+            StreakCalculator.calculate(FreqType.WEEKDAYS, mask, scheduled, today)
 
         val tuesday = LocalDate.of(2026, 12, 8)
         assertTrue(toggle.toggle(id, tuesday, done = false))
@@ -90,7 +90,7 @@ class DayToggleTest {
 
         val withX = scheduled + tuesday
         val after = completion(FreqType.WEEKDAYS, mask, withX, firstDay, today) to
-            StreakCalculator.calculate(FreqType.WEEKDAYS, mask, withX, today, firstDay)
+            StreakCalculator.calculate(FreqType.WEEKDAYS, mask, withX, today)
         assertEquals(before, after)
     }
 

@@ -30,12 +30,11 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 
-// One Today row: current streak (weeks when inWeeks), the current month heatmap and all-time completion.
+// One Today row: current streak (days), the current month heatmap and all-time completion.
 data class TodayRow(
     val habit: HabitEntity,
     val done: Boolean,
     val streak: Int = 0,
-    val inWeeks: Boolean = false,
     val heatmap: List<HeatCell> = emptyList(),
     val completion: Completion = Completion(0, 0),
 )
@@ -95,8 +94,7 @@ class TodayViewModel(
         return TodayRow(
             habit = habit,
             done = item.done,
-            streak = StreakCalculator.calculate(freqType, habit.freqDays, item.doneDates, day, firstDay).current,
-            inWeeks = freqType == FreqType.X_PER_WEEK,
+            streak = StreakCalculator.calculate(freqType, habit.freqDays, item.doneDates, day).current,
             heatmap = heatmap(freqType, habit.freqDays, item.doneDates, firstDay, day),
             completion = completion(freqType, habit.freqDays, item.doneDates, firstDay, day),
         )
