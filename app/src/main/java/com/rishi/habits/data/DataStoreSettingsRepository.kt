@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.rishi.habits.logic.snapMinutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +28,9 @@ object SettingsKeys {
     const val WEEK_START = "week_start"
     const val ROLLOVER_HOUR = "rollover_hour"
     const val HAPTICS = "haptics"
+    const val REMINDER_ON = "reminder_on"
+    const val REMINDER_MINUTES = "reminder_minutes"
+    const val NOTIF_ASKED = "notif_asked"
 }
 
 // A corrupt settings file is replaced by defaults instead of crashing.
@@ -47,6 +51,9 @@ class DataStoreSettingsRepository(
     private val weekStart = stringPreferencesKey(SettingsKeys.WEEK_START)
     private val rollover = intPreferencesKey(SettingsKeys.ROLLOVER_HOUR)
     private val haptics = booleanPreferencesKey(SettingsKeys.HAPTICS)
+    private val reminderOn = booleanPreferencesKey(SettingsKeys.REMINDER_ON)
+    private val reminderMinutes = intPreferencesKey(SettingsKeys.REMINDER_MINUTES)
+    private val notifAsked = booleanPreferencesKey(SettingsKeys.NOTIF_ASKED)
 
     // Read errors (IOException) give defaults; anything else is rethrown.
     private val data = store.data.catch { if (it is IOException) emit(emptyPreferences()) else throw it }
@@ -61,6 +68,9 @@ class DataStoreSettingsRepository(
             prefs[weekStart] = next.weekStart.name
             prefs[rollover] = next.rolloverHour
             prefs[haptics] = next.haptics
+            prefs[reminderOn] = next.reminderOn
+            prefs[reminderMinutes] = next.reminderMinutes
+            prefs[notifAsked] = next.notifAsked
         }
     }
 
@@ -73,6 +83,10 @@ class DataStoreSettingsRepository(
                 ?: defaults.weekStart,
             rolloverHour = (this[rollover] ?: defaults.rolloverHour).coerceIn(0, 4),
             haptics = this[haptics] ?: defaults.haptics,
+            reminderOn = this[reminderOn] ?: defaults.reminderOn,
+            reminderMinutes = this[reminderMinutes]?.takeIf { it in 0 until 24 * 60 }?.let(::snapMinutes)
+                ?: defaults.reminderMinutes,
+            notifAsked = this[notifAsked] ?: defaults.notifAsked,
         )
     }
 }

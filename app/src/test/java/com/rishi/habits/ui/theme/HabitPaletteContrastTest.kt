@@ -211,6 +211,23 @@ class HabitPaletteContrastTest {
         assertTrue("dark $dark, light $light", dark >= 4.5 && light >= 4.5)
     }
 
+    // Reminder ruler (M5) sits on the background: centre number in the accent, others and major ticks muted.
+    @Test
+    fun rulerCentre_accent_atLeast4_5to1_onBackground() {
+        val dark = contrast(DarkAccent.toArgb(), DarkBackground.toArgb())
+        val light = contrast(LightAccent.toArgb(), LightBackground.toArgb())
+        println("ruler accent on background: dark %.2f, light %.2f".format(dark, light))
+        assertTrue("dark $dark, light $light", dark >= 4.5 && light >= 4.5)
+    }
+
+    @Test
+    fun rulerOthers_muted_atLeast4_5to1_onBackground() {
+        val dark = contrast(DarkTextMuted.toArgb(), DarkBackground.toArgb())
+        val light = contrast(LightTextMuted.toArgb(), LightBackground.toArgb())
+        println("ruler muted on background: dark %.2f, light %.2f".format(dark, light))
+        assertTrue("dark $dark, light $light", dark >= 4.5 && light >= 4.5)
+    }
+
     // Selection tick (accent, 24dp icon) on the raised surface: >= 3:1.
     @Test
     fun selectionTick_accent_atLeast3to1_onRaised() {

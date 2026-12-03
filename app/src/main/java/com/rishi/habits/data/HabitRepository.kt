@@ -9,6 +9,7 @@ import com.rishi.habits.logic.renumber
 import com.rishi.habits.provider.HabitContract.Status
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 
 // Every write sets updated_at = clock() and synced = false.
@@ -33,6 +34,10 @@ class HabitRepository(
                 } else null
             }
         }
+
+    // Active habits due that day and not done yet, in Today order. Used by the reminder.
+    suspend fun pendingToday(date: LocalDate): List<HabitEntity> =
+        observeToday(date).first().filterNot { it.done }.map { it.habit }
 
     // Null when the habit does not exist (unknown id or deleted).
     fun observeHistory(habitId: Long): Flow<HabitHistory?> =

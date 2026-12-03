@@ -1,135 +1,176 @@
-# Plan: M4 Settings (overflow menu + Settings screen)
+# Plan: M5 Reminders
 
 ## Goal
-Done when (proposed, PRD has no Settings module): on the phone, Today's 3-dot menu opens Settings; changing theme, week start, rollover hour and haptics takes effect at once and survives closing and reopening the app.
+Done when (docs/prd.md M5): a reminder arrives within 10 min of its time, including after a reboot.
 
-## Scope conflicts to clear first (see Open questions 1, 2, 4)
-- docs/prd.md row M4 = Reminders (channel, permission, AlarmManager, reboot). This task renames M4 to Settings. Reminders are NOT built: no receiver, no POST_NOTIFICATIONS in the manifest, `reminderTime` is always null (HabitForm.kt:46).
-- DataStore is in docs/tech-stack.md and CLAUDE.md but NOT in gradle/libs.versions.toml or app/build.gradle.kts. Adding `androidx.datastore:datastore-preferences` = new library + build.gradle change = owner approval.
-- Owner decision: no backup/export in M4 (no JSON, CSV, file picker or import). Overflow menu stays plain (no glass).
+## Owner request (via lead agent)
+- The app reminds the user to complete their habits. Default 8 pm, any time chosen in Settings (new setting).
+- Time selector = horizontal ruler-style number picker (reference: Screenshot 2026-12-02 231243.png), adapted to ui.md: accent for the centre number, muted for others, hairline ticks, no shadow, no glow, no lens.
+- Bring back what M4 dropped: "Reminders not arriving?" row (app details / battery, with a tip where to tap) and the notification permission row.
+
+## Scope conflicts to clear first (Open questions 1, 7, 8)
+- docs/prd.md line 18 says "One reminder per habit". The owner request is one time for all habits. If Q1 = one daily reminder, line 18 changes to "One daily reminder" (owner OK) and `habits.reminder_time` stays unused (always null, HabitForm.kt). No schema change either way in this plan.
+- ui.md needs owner-approved lines for the picker and the new rows (Q7).
+- AndroidManifest gets 2 permissions and 2 receivers (Q8).
+- New package `reminder/` for Android pieces (receivers, scheduler, notifier). CLAUDE.md "Code layout" lists ui/, data/, logic/, provider/ only. Assumption: a 5th package is fine; pure time math still goes in logic/.
 
 ## Starting point (what exists)
-- `ui/AppNavHost.kt`: routes today, edit?habitId, history/{habitId}. Today header (TodayScreen.kt:229-268): date title + `ic_add` IconButton. Selection header swaps it.
-- `MainActivity`: `GrimTrackTheme { ... }` with `darkTheme = isSystemInDarkTheme()` default (Theme.kt). Dynamic colour already gone.
-- Today date: `AdminHook.today()` = debug test date or `LocalDate.now()`. Used by TodayViewModel and HistoryViewModel factories. `AdminHook.nowMillis()` feeds the repository clock (createdAt, updatedAt).
-- `logic/CalendarMonth.monthGrid(month)` is Monday-first; used by `heatmap()` and `calendarDays()`. Weekday letter rows: TodayScreen.kt:567, HistoryScreen.kt:230, EditHabitScreen.kt:291 (`DayOfWeek.entries`, Monday first).
-- `firstDayOf(createdAt, doneDates, zone)` in Completion.kt turns createdAt into a calendar date.
-- Haptics: one `performHapticFeedback(LongPress)` on drag start (TodayScreen.kt:295). No haptic on the done tick today.
-- Versions: versionName "1.0"; `buildConfig` feature is off (AGP default), read version via PackageManager at runtime (no gradle change).
-- SharedPreferences already used by debug admin (`admin`, `admin_test` files).
+- `data/AppSettings.kt` (theme, weekStart, rolloverHour, haptics), `SettingsRepository` (StateFlow + update), `DataStoreSettingsRepository` (SettingsKeys object, first value read with runBlocking, bad values fall back, corruption handler). Test fake `FakeSettingsRepository`.
+- `AppContainer` (database, repository, settings, IO scope). `GrimTrackApp.onCreate` builds it, so receivers can reach it (Application.onCreate runs before any receiver).
+- `logic/DayRollover.habitDay(now, zone, rolloverHour)` = habit day, wall-clock arithmetic.
+- `HabitRepository.observeToday(day)` = active habits due that day or done that day, with done flag.
+- `SettingsScreen`: DropdownRow (56dp), SwitchRow (accent when on), Group (hairline + header), FadeMenu. `SettingsScreenTest` (androidTest) exists.
+- Manifest: no permissions, no receivers. targetSdk 37, minSdk 26. Phone: CPH2691, ColorOS 17 / Android 17.
+- No new library needed: AlarmManager, NotificationManagerCompat (core-ktx), RequestPermission contract (activity-compose), LazyRow + snap fling (compose foundation) are all already on the classpath.
 
 ## Design
 
-### Settings model and storage
-- `data/AppSettings.kt`: `data class AppSettings(theme: ThemeMode = SYSTEM, weekStart: DayOfWeek = MONDAY, rolloverHour: Int = 0, haptics: Boolean = true, defaultReminderMinutes: Int? = null)`; `enum class ThemeMode { SYSTEM, LIGHT, DARK }`. rolloverHour in 0..4 (question 3).
-- `data/SettingsRepository.kt`: interface `settings: StateFlow<AppSettings>` + `suspend fun update(transform: (AppSettings) -> AppSettings)`.
-- Implementation: `data/DataStoreSettingsRepository.kt` (if DataStore approved) or `data/PrefsSettingsRepository.kt` (SharedPreferences, no new library). Key names in one `SettingsKeys` object.
-- Must be readable synchronously: `AdminHook.today()` and the theme at first frame are not suspend. DataStore: AppContainer reads the first value once with `runBlocking` at startup (small file, one-time) and then keeps a `StateFlow` (stateIn Eagerly). SharedPreferences: sync by nature. Without this the theme flashes and the first Today date ignores rollover.
-- Test fake: `FakeSettingsRepository` (MutableStateFlow) in src/test.
+### Settings model
+- `AppSettings` + `reminderOn: Boolean = true`, `reminderMinutes: Int = 1200` (minutes after midnight, 20:00).
+- `SettingsKeys` + `REMINDER_ON = "reminder_on"`, `REMINDER_MINUTES = "reminder_minutes"` (Q6). Stored minutes outside 0..1435 fall back to 1200; in-range values snap down to a 5-min step (Q4).
+- `SettingsViewModel.setReminderOn(Boolean)`, `setReminderMinutes(Int)` (clamped + snapped).
 
-### Rollover hour (logic, plain Kotlin)
-- `logic/DayRollover.kt`: `fun habitDay(now: Instant, zone: ZoneId, rolloverHour: Int): LocalDate = now.atZone(zone).minusHours(rolloverHour).toLocalDate()`.
-- `AdminHook.today()` becomes: test date if set, else `habitDay(Instant.now(), zone, rollover())`. `AdminHook` gets a `rolloverHour: () -> Int` set by AppContainer (default `{ 0 }`, so tests and release behave as now until set).
-- `firstDayOf` must use the same shift, else a habit created at 00:30 with rollover 1 starts "tomorrow" (heatmap BEFORE on today, completion 0/0). Add a `rolloverHour` param (default 0) to `firstDayOf`; Today and History pass it.
-- Admin test date wins over rollover (proposed, question 3). `TestClock.nowMillis()` unchanged.
-- Streak, completion, heatmap need no other change: they all take `today`. Existing logs are not moved.
-- Midnight check in `TodayViewModel.onToggle` (`today() != date.value`) already uses `today()`, so it follows the rollover.
+### Time math (logic/ReminderTime.kt, plain Kotlin)
+- `nextReminder(now: Instant, zone: ZoneId, minutes: Int): Instant` = today at that wall-clock time in `zone` if strictly after `now`, else tomorrow. Built with `ZonedDateTime.of(date, LocalTime, zone)`: DST gap shifts forward, overlap takes the earlier offset.
+- `snapMinutes(minutes: Int): Int` (0..1435, 5-min steps).
+- Reminder uses wall-clock time, not the habit day. Which habits count is decided at fire time with `habitDay(now, zone, rolloverHour)`: a 00:30 reminder with "Day ends at 1 am" checks yesterday's habit day (the day not yet ended). Correct by design, tested.
 
-### Week start (logic)
-- `monthGrid(month, weekStart: DayOfWeek = MONDAY)`: leading = (firstOfMonth.dayOfWeek.value - weekStart.value + 7) % 7.
-- `heatmap(..., weekStart = MONDAY)` and `calendarDays(..., weekStart = MONDAY)` pass it through. Defaults keep every existing test green.
-- `logic/WeekDays.kt`: `fun weekDays(start: DayOfWeek): List<DayOfWeek>` (7 days from start). Used by the 3 letter rows and the Edit day toggles. Stored `freq_days` bit mask is unchanged (bit = Monday-based), only display order changes.
-- Streaks: no weekly logic left after M3.4, so week start does not change any streak.
-- TodayUiState / HistoryUiState / EditHabitUiState get `weekStart`; ViewModels combine `settings` flow.
+### Which habits to remind about
+- `HabitRepository.pendingToday(day): List<HabitEntity>` = `observeToday(day).first()` filtered to not done (due today, active, not done). Empty list = no notification (Q2).
 
-### Today overflow menu
-- Replace the `ic_add` IconButton in the normal header with a 3-dot IconButton (`ic_more_vert`, Material Symbols Outlined, hand-converted like the others). Plain `DropdownMenu` (raised surface + 1dp hairline, no glass) with "Add habit" and "Settings". Empty-state "Add habit" PrimaryButton stays.
-- TodayScreen gets `onOpenSettings: () -> Unit = {}`. Selection header unchanged.
+### Scheduling (reminder/ReminderScheduler.kt)
+- One alarm for the app. `AlarmManager.setWindow(RTC_WAKEUP, nextReminder(...), 10 min, pendingIntent)`. Window = [T, T+10 min], matching Done-when. API 31+ treats windows < 10 min as 10 min anyway.
+- No SCHEDULE_EXACT_ALARM / USE_EXACT_ALARM: setWindow is inexact and needs neither (PRD risk "Exact alarms denied on Android 14+").
+- PendingIntent: explicit broadcast to ReminderReceiver, one request code, `FLAG_UPDATE_CURRENT or FLAG_IMMUTABLE`. Scheduling again replaces the old alarm (idempotent). Off = `cancel(pendingIntent)`.
+- One-shot alarm chain, not setRepeating (repeating is inexact and drifts, and needs a recompute after DST anyway).
+- `now` and `zone` are parameters (fake clock in tests).
 
-### Settings screen
-- Route `settings`. `ui/settings/SettingsScreen.kt` + `SettingsViewModel.kt` (Factory(settingsRepository)).
-- One scrolling column, top row back arrow + title "Settings", group headers (proposed order): Reminders, Appearance, Calendar, Feedback, About.
-  - Reminders: "Default reminder time" row (opens Material3 TimePicker dialog; "Off" when null) - only if owner keeps it (question 2). "Notifications" row -> `Settings.ACTION_APP_NOTIFICATION_SETTINGS` with `EXTRA_APP_PACKAGE` (API 26+, no permission needed). "Reminders not arriving?" row -> `ACTION_APPLICATION_DETAILS_SETTINGS` for this package (ColorOS puts "Battery usage / Allow background activity" there) plus one line of help text. No ColorOS-private component names (they change between versions and can crash).
-  - Appearance: Theme System / Light / Dark (3 radio rows or one segmented control).
-  - Calendar: Week starts on Monday / Sunday; Day ends at: Midnight / 1 am / 2 am / 3 am / 4 am.
-  - Feedback: Haptics switch.
-  - About: app name, version (PackageManager versionName), one line "Works offline. Your data stays on this phone."
-- Theme: `MainActivity` collects settings and passes `darkTheme` to `GrimTrackTheme` (SYSTEM -> isSystemInDarkTheme()).
-- Haptics: `LocalHaptics` (Boolean) CompositionLocal set in MainActivity; TodayScreen drag haptic checks it; tick haptic on done (question 7).
+### Who schedules (one source of truth)
+- `AppContainer` launches one collector: `settings.map { it.reminderOn to it.reminderMinutes }.distinctUntilChanged()` -> schedule or cancel. Covers: app start (safety net, also after ColorOS force-stop), every Settings change, any future writer.
+- `ReminderReceiver` (alarm fired): first schedules tomorrow (so a failure later does not break the chain), then `goAsync()` + container scope: reads settings, `habitDay(Instant.now(), zone, rolloverHour)`, `pendingToday(day)`, posts or skips, `finish()`. Also skips if `reminderOn` is false (race with switch-off).
+- `RescheduleReceiver`: BOOT_COMPLETED, MY_PACKAGE_REPLACED, TIME_SET, TIMEZONE_CHANGED -> schedule from current settings. Ignores any other action. All four are protected broadcasts and on the implicit-broadcast exception list.
+- No LOCKED_BOOT_COMPLETED: Room and DataStore live in credential storage; the alarm is set after the first unlock.
+
+### Notification (reminder/ReminderNotifier.kt)
+- Channel id `reminders`, name "Reminders", IMPORTANCE_DEFAULT, created in `GrimTrackApp.onCreate` (cheap, idempotent).
+- Small icon: existing `ic_check` (the tick, monochrome vector). No large icon, no colour except system default.
+- Text (Q3): title = plural "%d habits left today" / "1 habit left today"; text = names joined by ", " (system truncates). Category REMINDER, autoCancel, one fixed notification id (a new day replaces the old one).
+- Tap (Q9): `PendingIntent.getActivity(MainActivity, NEW_TASK | CLEAR_TASK, IMMUTABLE)` -> app opens on Today (start destination), onResume refreshes the date. No action buttons.
+- Before posting: `NotificationManagerCompat.areNotificationsEnabled()` and the channel's importance != NONE. If blocked: skip silently, alarm chain continues.
+
+### Permission (Android 13+)
+- `POST_NOTIFICATIONS` runtime permission. Asked once at app start when reminders are on and permission is not granted (key `notif_asked`, Q6), via `rememberLauncherForActivityResult(RequestPermission())` in MainActivity. Android itself stops showing the dialog after 2 denials.
+- Below API 33: no runtime ask; only the app/channel switch matters.
+
+### Settings screen (new "Reminders" group, after "Day ends at", before "Feedback")
+- Header "Reminders" (existing Group look).
+- SwitchRow "Daily reminder" (accent when on).
+- When on: a line with the chosen time in the system format ("20:00" or "8:00 pm", `DateFormat.is24HourFormat`), then two ruler strips: hours 00-23, minutes 00-55 in 5s (Q4, Q5). Hidden when off (no animation of size; simple if/else).
+- Row "Notifications", value "On"/"Off" on the right. Tap: if API 33+, not granted and the system can still ask -> request; else open `Settings.ACTION_APP_NOTIFICATION_SETTINGS` + `EXTRA_APP_PACKAGE`. Status re-read on every resume (user comes back from system settings).
+- Row "Reminders not arriving?" 72dp, second line tip (draft): "App info > Battery: allow background activity and auto launch". Tap: `ACTION_APPLICATION_DETAILS_SETTINGS` for this package. No ColorOS-private component names (change between versions, can crash). Owner confirms the exact ColorOS 17 path on the phone and the tip wording is adjusted.
+- SettingsScreen gets params: `notificationsOn: Boolean`, `onReminderOn`, `onReminderMinutes`, `onNotifications`, `onBatteryHelp`. Intents are built in AppNavHost (screen stays testable with callbacks).
+
+### Ruler picker (ui/components/RulerPicker.kt)
+- `RulerPicker(values: List<Int>, selected: Int, label: (Int) -> String, onSelect: (Int) -> Unit, contentDescription: String)`.
+- LazyRow with fixed item width (56dp), content padding so the first and last items can reach the centre, `rememberSnapFlingBehavior(state, SnapPosition.Center)`; snap animation = tween with the ui.md easing (no spring bounce).
+- Centre item: 24sp, weight 500, tnum, accent (primary). Others: 16sp, weight 400, tnum, muted (outline). Ticks: one major tick under each number in muted, 4 minor ticks between numbers as 1dp hairlines (outlineVariant; if too faint on the phone, muted at lower height, owner decides at manual check). One 1dp centre marker line. No shadow, glow, lens, gradient or edge fade. Strip height 72dp, on background, no card.
+- Value is committed when scrolling stops (`isScrollInProgress` false) -> onSelect(centre value). External `selected` changes scroll without animation.
+- Accessibility: strip is one node with `contentDescription` ("Hour"/"Minute"), `stateDescription` = value, `progressBarRangeInfo`, `setProgress`, plus scroll actions, so TalkBack can swipe up/down to adjust. Number texts cleared from semantics.
+- Taps on a non-centre number scroll it to the centre (small extra; drop if it complicates).
+
+### Testing a time-based alarm without waiting
+- Unit: fake `now`/`zone` into `nextReminder` (DST, zone change, midnight, year end).
+- Phone, see the alarm: `adb shell dumpsys alarm` and look for `com.rishi.habits` (PowerShell: `adb shell dumpsys alarm | Select-String com.rishi.habits -Context 0,8`): shows the trigger time and window 600000 ms.
+- Phone, fire soon: set the reminder to the next 5-min mark in Settings; or turn off automatic time and set the phone clock to 19:57 (TIME_SET -> reschedule) and wait 3-13 min. Turn automatic time back on after.
+- Doze: screen off, `adb shell dumpsys deviceidle force-idle`, wait past the time, then `adb shell dumpsys deviceidle unforce`. Records whether ColorOS/Doze defers setWindow (see Risks).
+- Reboot: set time ~5 min ahead, `adb reboot`, unlock, do not open the app, wait.
+- Phone tests run without uninstall (M3.3 method: installDebug installDebugAndroidTest + `adb shell am instrument`).
 
 ## Files
-Create (main, under app/src/main/java/com/rishi/habits/):
-- data/AppSettings.kt, data/SettingsRepository.kt, data/DataStoreSettingsRepository.kt or data/PrefsSettingsRepository.kt
-- logic/DayRollover.kt, logic/WeekDays.kt
-- ui/settings/SettingsScreen.kt, ui/settings/SettingsViewModel.kt
-- app/src/main/res/drawable/ic_more_vert.xml (ic_arrow_back if not present: check res/drawable)
+Create (app/src/main/java/com/rishi/habits/):
+- logic/ReminderTime.kt
+- reminder/ReminderScheduler.kt, reminder/ReminderReceiver.kt, reminder/RescheduleReceiver.kt, reminder/ReminderNotifier.kt
+- ui/components/RulerPicker.kt
 Change:
-- AdminHook.kt (rolloverHour provider), AppContainer.kt (settings repository, set AdminHook.rolloverHour), MainActivity.kt (theme + haptics from settings)
-- logic/CalendarMonth.kt, logic/Heatmap.kt, logic/Completion.kt (firstDayOf shift)
-- ui/AppNavHost.kt (settings route, menu wiring), ui/today/TodayScreen.kt, TodayViewModel.kt, ui/history/HistoryScreen.kt, HistoryViewModel.kt, ui/edit/EditHabitScreen.kt, EditHabitViewModel.kt (weekStart; default reminder into new habit only if Q2 = store)
-- res/values/strings.xml, .claude/rules/ui.md (owner-approved lines only), docs/prd.md module row (only if owner says)
-- Only if DataStore approved: gradle/libs.versions.toml, app/build.gradle.kts (one implementation line)
-Tests (mirror): src/test data/FakeSettingsRepository.kt, logic/DayRolloverTest, logic/WeekDaysTest, CalendarMonthTest/HeatmapTest/CompletionTest additions, ui/settings/SettingsViewModelTest, TodayViewModelTest/HistoryViewModelTest/EditHabitViewModelTest additions; androidTest SettingsStoreTest, SettingsScreenTest, TodayScreenTest additions.
+- data/AppSettings.kt, data/DataStoreSettingsRepository.kt (keys, read, write), data/HabitRepository.kt (pendingToday)
+- ui/settings/SettingsViewModel.kt, ui/settings/SettingsScreen.kt (Reminders group, preview), ui/AppNavHost.kt (wiring, intents, resume status)
+- AppContainer.kt (scheduler + collector), GrimTrackApp.kt (channel), MainActivity.kt (one-time permission ask)
+- app/src/main/AndroidManifest.xml (Q8 lines)
+- app/src/main/res/values/strings.xml (+ plurals)
+- .claude/rules/ui.md (owner-approved line only), docs/prd.md line 18 (only if Q1 = daily)
+Tests (mirror):
+- src/test: logic/ReminderTimeTest.kt (new), data/ReminderPendingTest.kt (new, FakeHabitDao), data/DataStoreSettingsRepositoryTest.kt (+), ui/settings/SettingsViewModelTest.kt (+), ui/theme/HabitPaletteContrastTest.kt (+)
+- src/androidTest: reminder/ReminderSchedulerTest.kt (new), reminder/ReminderNotifierTest.kt (new), ui/components/RulerPickerTest.kt (new), ui/settings/SettingsScreenTest.kt (+)
 
 ## Steps (each with its check)
-1. Owner answers the open questions; approves DataStore or SharedPreferences and the ui.md lines. Check: answers recorded in docs/progress.md M4 step 1.
-2. (If approved) add datastore-preferences to libs.versions.toml + app/build.gradle.kts. Check: `:app:dependencies` shows no other resolved version changed; `./gradlew.bat assembleDebug test` green.
-3. DayRolloverTest red, then logic/DayRollover.kt. Check: DayRolloverTest green.
-4. CompletionTest firstDayOf rollover tests red, then `firstDayOf(..., rolloverHour = 0)`. Check: CompletionTest green, old tests unchanged.
-5. CalendarMonthTest + HeatmapTest + WeekDaysTest Sunday tests red, then monthGrid/heatmap/calendarDays weekStart param and logic/WeekDays.kt. Check: all logic tests green.
-6. AdminHookTest rollover tests red, then AdminHook rolloverHour. Check: AdminHookTest, TestClockTest green.
-7. Settings model + repository + FakeSettingsRepository; store round-trip androidTest. Check: SettingsStoreTest on CPH2691 (run without uninstall, M3.3 style).
-8. SettingsViewModelTest red, then SettingsViewModel. Check: green.
-9. TodayViewModelTest / HistoryViewModelTest / EditHabitViewModelTest weekStart + rollover tests red, then the ViewModels. Check: `test` green.
-10. ui.md lines added (owner-approved text only). Check: diff shows only those lines.
-11. SettingsScreenTest + TodayScreenTest menu tests red, then ic_more_vert, strings, TodayScreen menu, SettingsScreen, letter rows from weekDays(). Check: those androidTests green on phone.
-12. AppNavHost route + MainActivity theme/haptics + AppContainer wiring. Check: assembleDebug green; installDebug.
-13. Full run. Check: `./gradlew.bat test --rerun-tasks` green; assembleRelease green (admin still absent); phone suite via installDebug installDebugAndroidTest + am instrument (no uninstall).
-14. Manual "Done when" on the phone (owner): menu, each setting, reopen app, notification and background rows open the right system pages on ColorOS.
+1. Owner answers Q1-Q10; ui.md line and manifest lines approved; prd.md line 18 if Q1 = daily. Check: answers in docs/progress.md M5 step 1; ui.md diff = approved line only.
+2. ReminderTimeTest red, then logic/ReminderTime.kt. Check: ReminderTimeTest green.
+3. ReminderPendingTest red, then HabitRepository.pendingToday. Check: green.
+4. DataStoreSettingsRepositoryTest + SettingsViewModelTest reminder tests red, then AppSettings, SettingsKeys, toSettings/update, ViewModel setters. Check: `./gradlew.bat test` green, old tests unchanged.
+5. HabitPaletteContrastTest ruler test (likely green on arrival). Check: green.
+6. ReminderSchedulerTest red, then reminder/ReminderScheduler.kt. Check: test green on CPH2691 (no uninstall).
+7. ReminderNotifierTest red, then ReminderNotifier (channel, text, blocked check, tap intent), strings + plurals. Check: test green on phone.
+8. ReminderReceiver + RescheduleReceiver + manifest lines. Check: assembleDebug green; `adb shell dumpsys package com.rishi.habits` lists both receivers and the BOOT_COMPLETED filter.
+9. AppContainer collector + GrimTrackApp channel + MainActivity permission ask. Check: installDebug, open app once, `dumpsys alarm` shows one alarm at the next 20:00 with a 600000 ms window; turn the switch off in Settings -> alarm gone; on -> back.
+10. RulerPickerTest + SettingsScreenTest red, then RulerPicker, SettingsScreen group, AppNavHost wiring (intents, resume status). Check: both green on phone; preview compiles.
+11. Full run. Check: `./gradlew.bat test --rerun-tasks` green; `./gradlew.bat assembleDebug assembleRelease` green; phone suite green without uninstall.
+12. Manual Done-when (owner, phone): (a) time = next 5-min mark, lock phone: arrives within 10 min; (b) reboot, do not open app: arrives within 10 min; (c) all habits done: no notification; no habits: none; (d) deny permission: Settings shows "Off", row opens system page; (e) tap opens Today; (f) Doze force-idle result recorded; (g) clock set manually / timezone change: alarm moves (dumpsys); (h) both help rows open the right system pages on ColorOS, tip path matches.
+13. Review + commit (owner).
 
 ## Tests to write first
-- DayRolloverTest
-  - rollover0_0030_isSameDay: no change at 0.
-  - rollover1_0030_isYesterday, rollover1_0100_isToday: boundary is inclusive at the hour.
-  - rollover2_acrossMonthAndYearEnd: 1 Jan 01:30 with 2 -> 31 Dec.
-  - dstSpringForward_zoneWithGap_noCrash: shifting by hours across a DST gap gives the expected date.
-- CompletionTest: firstDayOf_createdAt0030_rollover1_isPreviousDay; firstDayOf_rollover0_unchanged.
-- CalendarMonthTest: sundayStart_dec2026_leadingTwo (Dec 1 2026 is Tue: Mon-first leading 1, Sun-first leading 2); sundayStart_monthStartingSunday_noLeading; sizes stay 28/35/42 multiple of 7.
-- HeatmapTest: sundayStart_offAndBeforeCellsShiftWithGrid.
-- WeekDaysTest: monday_isMonToSun; sunday_isSunToSat.
-- AdminHookTest: today_noTools_usesRollover; today_testDateSet_ignoresRollover (debug, testDebug).
-- SettingsViewModelTest: setTheme_updatesRepository; setRollover_clampedTo0to4; setWeekStart_onlyMondayOrSunday; setHaptics_updatesRepository.
-- TodayViewModelTest: weekStartSunday_heatmapLeadingShifts; rollover1_at0030_dateIsYesterday_markDoneWritesYesterday; settingsChange_rowsRecomputeWithoutResume.
-- HistoryViewModelTest: weekStartSunday_calendarDaysShift.
-- EditHabitViewModelTest (only if Q2 = store): newHabit_getsDefaultReminder; editHabit_keepsOwnReminder.
-- SettingsStoreTest (phone): writeThenNewInstance_readsSameValues; defaults_whenEmpty.
-- SettingsScreenTest (phone): themeRow_select_callsCallback; weekStart_select; rollover_select; haptics_switch_toggles; version_shown.
-- TodayScreenTest (phone): overflow_opensMenu_withAddAndSettings; menuAdd_callsOnAdd; menuSettings_callsOnOpenSettings; selecting_hidesOverflow; lettersSundayFirst_whenWeekStartSunday.
+- ReminderTimeTest (JVM)
+  - beforeTime_firesToday: 19:00 + 1200 -> today 20:00.
+  - exactlyAtTime_firesTomorrow: 20:00:00 -> tomorrow (no double fire right after a fire).
+  - afterTime_firesTomorrow; acrossYearEnd: 31 Dec 21:00 -> 1 Jan 20:00.
+  - dstGap_shiftsForward: Europe/London 29 Mar 2026, minutes 90 (01:30 does not exist) -> 02:30 BST.
+  - dstOverlap_earlierOffset: Europe/London 25 Oct 2026 01:30 -> first occurrence.
+  - dstDay_eightPm_isWallClock: on both DST days 20:00 local stays 20:00 local.
+  - zoneChange_sameInstant_newWallClock: same `now`, Asia/Kolkata vs Europe/London give each zone's 20:00.
+  - snapMinutes_roundsDownTo5_andClamps: 1203 -> 1200, -5 -> 0, 1500 -> 1435.
+- ReminderPendingTest (JVM, FakeHabitDao)
+  - noHabits_empty; allDone_empty; oneOfThreeDone_returnsOtherTwoInOrder.
+  - weekdayHabitNotDueToday_excluded; archived_excluded.
+  - rollover1_at0030_checksYesterday: habitDay(00:30, rollover 1) = yesterday; a habit done yesterday is not pending.
+- DataStoreSettingsRepositoryTest (+): defaults_reminderOn_1200; reminder_roundTrip; reminderMinutesOutOfRange_fallsBackTo1200; reminderMinutesOffStep_snapsDown.
+- SettingsViewModelTest (+): setReminderOn_updatesRepository; setReminderMinutes_clampedAndSnapped.
+- HabitPaletteContrastTest (+): rulerCentre_accent_atLeast4_5to1_onBackground (dark + light); rulerOthers_muted_atLeast4_5to1_onBackground.
+- ReminderSchedulerTest (phone): schedule_registersAlarm (PendingIntent FLAG_NO_CREATE not null); cancel_removesIt; scheduleTwice_onePendingIntent.
+- ReminderNotifierTest (phone; permission granted via UiAutomation.grantRuntimePermission, no new test library): post_showsTitleAndNames (activeNotifications); emptyList_postsNothing; tapIntent_targetsMainActivity.
+- RulerPickerTest (phone): showsSelectedInCentre; swipeLeft_selectsLaterValue (onSelect called once after settle); setProgress_semantics_selectsValue; externalSelectedChange_scrolls.
+- SettingsScreenTest (+): reminderSwitch_toggles; switchOff_hidesPickers; timeLabel_follows24hFlag; notificationsRow_off_showsOff_andCallsCallback; batteryRow_showsTip_andCallsCallback.
 
 ## Risks
-- Rollover touches every "today": TodayViewModel, HistoryViewModel, repository clock (createdAt), firstDayOf, admin test date. Missing one gives off-by-one heatmap/completion. Mitigated by one `habitDay` function and the firstDayOf shift tests.
-- Changing rollover while open: Today date changes on the next resume or tap; a log made at 00:30 under rollover 0 stays on the calendar day it was written (no data rewrite).
-- DataStore is async: sync first read needed (runBlocking once on start) or a theme flash. SharedPreferences avoids this.
-- ColorOS background settings have no public intent; the app details page is the safe target, the user still taps 2 levels down. Text must tell them where.
-- Week start changes 3 screens and existing androidTests that assert "M" first (TodayScreenTest letters); defaults keep them green.
-- Phone test runs must not uninstall (owner data): use the M3.3 method.
+- Doze: setWindow alarms are deferred in deep Doze until a maintenance window (can be over an hour). A phone lying still with the screen off at 20:00 may miss the 10-min goal. Step 12f measures it. Fallback (owner choice, Q10): `setAndAllowWhileIdle` (no exact permission, fires in Doze, but its delivery window is set by the OS).
+- ColorOS: swiping the app away or "smart power saving" can force-stop it, which clears alarms and blocks BOOT_COMPLETED until next launch. Mitigation: the tip row, reschedule on every app start. Cannot be fixed in code.
+- ColorOS 17 menu path for background activity / auto launch is not documented; tip text must be checked on the phone.
+- Permission: user denies twice -> the system dialog never shows again; the row then opens system settings. Notifications blocked per channel are also detected.
+- Time changes: TIME_SET and TIMEZONE_CHANGED reschedule; DST needs nothing at fire time because each fire computes the next one in the current zone.
+- Receiver work must finish in ~10 s (goAsync): one Room query, fine.
+- Settings tests and androidTests that construct `SettingsScreen` need the new params (defaults keep old tests compiling).
+- Running androidTests uninstalls the app (wipes data and alarms): use the no-uninstall method.
 
-## Open questions for the owner
-1. PRD M4 is Reminders. Rename M4 to Settings and move Reminders to M5 (ContentProvider to M6)? Update docs/prd.md table?
-2. Reminders do not exist yet. Default reminder time: (a) drop it until Reminders are built (default), (b) store it and copy into new habits' reminder_time with no alarm yet, or (c) build Reminders first. Same for the notification permission row: show it now (it opens system settings, harmless) or wait?
-3. Rollover: admin test date wins over rollover (default)? Heatmap and History follow the shifted "today" (default yes). Range 0-4 am (default) or up to 6?
-4. DataStore needs a new dependency and a build.gradle change. Approve `androidx.datastore:datastore-preferences` (latest stable), or use SharedPreferences (built in, sync, no approval; default recommended for simplicity)?
-5. Settings layout: one scrolling list with group headers (default), theme as 3 radio rows or one 3-way segmented control (Edit screen already uses segmented)?
-6. ui.md lines needed (draft, owner approves wording):
-   - "Owner approved (M4 menu): Today title row ends in one 3-dot icon (muted) opening a menu with "Add habit" and "Settings". Menu = raised surface + 1dp hairline, r8, no shadow, 160-220ms fade. The empty state keeps its Add habit button. Nowhere else"
-   - "Owner approved (M4 settings): one scrolling list, group headers 14sp secondary, rows 56dp (72dp with a second line), radio/switch selected in the accent, off in muted, hairline between groups only. No icons on rows. Nowhere else"
-7. Haptics: today only drag start vibrates. Add a light tick on mark done (and undo?) when Haptics is on (default: done only)?
-8. Theme change applies at once (default) - confirm System is the default.
-9. Week start also reorders the day toggles on the Edit screen (default yes).
+## Open questions for the owner (recommended default first)
+1. One daily reminder for all habits (default; reminder_time column stays unused, prd.md line 18 -> "One daily reminder") or per-habit reminder_time (needs Edit screen field, N alarms, more tests)?
+2. Skip the notification when every habit due today is done, and when there are no habits / none due today (default yes to both)?
+3. Notification text (default): title "2 habits left today" (plural "1 habit left today"), text "Read 20 pages, Walk 30 min". No exclamation marks.
+4. Picker: two strips, hours 00-23 and minutes in 5-min steps (default; 24 and 12 items), or one strip of 288 times in 5-min steps (long swipes from 08:00 to 20:00)? Allow 1-min steps (60 items)?
+5. 12h vs 24h (default): strips show 24h numbers; the time label above follows the phone's 12/24h setting. Alternative: hour strip shows "8 pm" style labels in 12h mode.
+6. DataStore keys (default): `reminder_on` (Boolean, true), `reminder_minutes` (Int, 1200), `notif_asked` (Boolean, false). Reminders on/off switch in Settings (default yes, on).
+7. ui.md line (draft, owner OK needed), added after the M4 settings line:
+   "Owner approved (M5 reminders): Settings has a Reminders group: a Daily reminder switch; when on, the time in the phone's format and two horizontal ruler strips (hours 00-23, minutes in 5s) on the background: numbers in a row over tick marks (major tick under each number in muted, minor ticks as 1dp hairlines), the centre number 24sp weight 500 tnum in the accent, others 16sp tnum muted, one 1dp centre line, swipe to move, snaps to the centre with the one easing, no shadow, glow, lens, gradient or edge fade. Then a Notifications row (On/Off on the right) and a two-line Reminders not arriving? row with a muted tip on where to tap. Nowhere else"
+8. Manifest lines (default):
+   - `<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />`
+   - `<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />`
+   - `<receiver android:name=".reminder.ReminderReceiver" android:exported="false" />`
+   - `<receiver android:name=".reminder.RescheduleReceiver" android:exported="true">` with one intent-filter: `android.intent.action.BOOT_COMPLETED`, `android.intent.action.MY_PACKAGE_REPLACED`, `android.intent.action.TIME_SET`, `android.intent.action.TIMEZONE_CHANGED` (all protected broadcasts, other apps cannot send them). No exact-alarm permission.
+9. Notification: tap opens Today, no action buttons (default). A "Mark all done" action is Later.
+10. If the Doze test (step 12f) shows late delivery: switch to `setAndAllowWhileIdle` (default: yes, still no exact permission) or keep setWindow per CLAUDE.md?
+Also: permission ask once at app start when reminders are on (default), or only from the Settings row?
 
 ## Later (not planned)
-- Backup/export (JSON, CSV, file picker) and import/restore
-- Reminders module itself (AlarmManager, boot reschedule, channel, POST_NOTIFICATIONS request)
-- ColorOS-specific deep links to the background-activity page
-- Per-habit rollover, Saturday week start, more theme options, dynamic colour
-- Widgets, skip day, count habits, charts, accounts or sync (out of MVP)
+- Per-habit reminder times (reminder_time column), Edit screen time field
+- Action buttons on the notification (mark done, snooze), cancel the notification when the last habit is marked done
+- Haptic tick on each picker step, wrap-around strips, 1-min steps
+- ColorOS-private deep links to background-activity / auto-launch pages
+- Exact alarms (SCHEDULE_EXACT_ALARM / USE_EXACT_ALARM)
+- Widgets, skip day, count habits, charts, backup (out of MVP)

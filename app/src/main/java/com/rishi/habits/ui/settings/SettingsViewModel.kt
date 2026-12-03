@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.rishi.habits.data.AppSettings
 import com.rishi.habits.data.SettingsRepository
 import com.rishi.habits.data.ThemeMode
+import com.rishi.habits.logic.snapMinutes
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -24,6 +25,13 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setRolloverHour(hour: Int) = change { it.copy(rolloverHour = hour.coerceIn(0, 4)) }
 
     fun setHaptics(on: Boolean) = change { it.copy(haptics = on) }
+
+    fun setReminderOn(on: Boolean) = change { it.copy(reminderOn = on) }
+
+    fun setReminderMinutes(minutes: Int) = change { it.copy(reminderMinutes = snapMinutes(minutes)) }
+
+    // The permission dialog was asked for once.
+    fun setNotifAsked() = change { it.copy(notifAsked = true) }
 
     private fun change(transform: (AppSettings) -> AppSettings) {
         viewModelScope.launch { repository.update(transform) }

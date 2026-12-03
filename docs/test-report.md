@@ -1,24 +1,22 @@
-# M4 Settings test report
+# M5 Reminders test report
 
-Date: 2026-12-02
+Date: 2026-12-03
 Overall: PASS
 
-## Step 1: Laptop unit tests (`./gradlew.bat test --rerun-tasks`)
+## Step 1: Unit tests (./gradlew.bat test --rerun-tasks)
 - Result: BUILD SUCCESSFUL
-- Tests: 234 run, 0 failures, 0 errors, 0 skipped
-- Source: app/build/test-results/testDebugUnitTest/*.xml
+- Counts: 237 tests, 0 failures, 0 errors, 0 skipped (summed from app/build/test-results/testDebugUnitTest)
 
-## Step 2: Phone tests (device CPH2691)
-- Install: `installDebug installDebugAndroidTest` succeeded (BUILD SUCCESSFUL)
-- Run: `adb shell am instrument -w com.rishi.habits.test/androidx.test.runner.AndroidJUnitRunner`
-- Result: OK (127 tests), 0 failures
-- Note: connectedDebugAndroidTest, adb uninstall and pm clear were not run.
+## Step 2: Phone instrumented tests (installDebug, installDebugAndroidTest, then adb am instrument)
+- Install: installed on device CPH2691 - 17 (both APKs), BUILD SUCCESSFUL
+- Instrumentation: OK (149 tests), 0 failures, 0 skipped
+- Suites: ExampleInstrumentedTest, HabitDaoTest, HabitMigrationTest, HabitRepositoryTest, ReminderNotifierTest, ReminderSchedulerTest, FadeMenuTest, RulerPickerTest, EditHabitScreenTest, HistoryDoneWhenTest, HistoryScreenTest, SettingsScreenTest, TodayDoneWhenTest, TodayScreenTest, TodaySelectReorderDoneWhenTest
 
-## Step 3: Release build (`./gradlew.bat assembleRelease`)
-- Result: BUILD SUCCESSFUL (app-release-unsigned.apk)
-- AdminInitProvider / DebugAdminTools in merged release manifest: none
-- AdminInitProvider / DebugAdminTools in release classes.dex: none (0 matches)
-- Control: the debug APK classes.dex contains 11 matches, so the check is meaningful.
+## Step 3: Release build (./gradlew.bat assembleRelease)
+- Result: BUILD SUCCESSFUL
 
 ## Failures
 None.
+
+## Limits observed
+No connectedDebugAndroidTest, adb uninstall, pm clear, logcat, screenshots, uiautomator, input events, or app/settings changes were run.

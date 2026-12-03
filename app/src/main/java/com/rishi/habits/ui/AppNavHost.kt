@@ -1,13 +1,25 @@
 package com.rishi.habits.ui
 
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -18,6 +30,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.rishi.habits.data.HabitRepository
 import com.rishi.habits.data.SettingsRepository
+import com.rishi.habits.reminder.notificationsAllowed
 import com.rishi.habits.ui.edit.EditHabitScreen
 import com.rishi.habits.ui.edit.EditHabitViewModel
 import com.rishi.habits.ui.history.HistoryScreen
@@ -121,6 +134,15 @@ fun AppNavHost(
             val version = remember(context) {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
             }
+            // Re-read on every resume: the user comes back from system settings.
+            var notificationsOn by remember { mutableStateOf(notificationsAllowed(context)) }
+            LifecycleResumeEffect(context) {
+                notificationsOn = notificationsAllowed(context)
+                onPauseOrDispose {}
+            }
+            val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+                notificationsOn = notificationsAllowed(context)
+            }
             SettingsScreen(
                 settings = state,
                 version = version,
@@ -129,7 +151,33 @@ fun AppNavHost(
                 onWeekStart = vm::setWeekStart,
                 onRolloverHour = vm::setRolloverHour,
                 onHaptics = vm::setHaptics,
+                notificationsOn = notificationsOn,
+                onReminderOn = vm::setReminderOn,
+                onReminderMinutes = vm::setReminderMinutes,
+                onNotifications = {
+                    if (canAskForNotifications(context, state.notifAsked)) {
+                        vm.setNotifAsked()
+                        askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        context.startActivity(notificationSettingsIntent(context))
+                    }
+                },
+                onBatteryHelp = { context.startActivity(appDetailsIntent(context)) },
             )
         }
     }
 }
+
+// True while the system permission dialog can still appear (Android 13+, not granted, not refused for good).
+private fun canAskForNotifications(context: Context, askedBefore: Boolean): Boolean {
+    if (Build.VERSION.SDK_INT < 33) return false
+    if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return false
+    return !askedBefore ||
+        (context as? Activity)?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
+}
+
+private fun notificationSettingsIntent(context: Context) =
+    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+
+private fun appDetailsIntent(context: Context) =
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))

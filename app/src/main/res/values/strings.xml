@@ -24,8 +24,33 @@
     <string name="rollover_3">3 am</string>
     <string name="rollover_4">4 am</string>
     <string name="settings_haptics">Haptics</string>
+    <string name="settings_group_reminders">Reminders</string>
+    <string name="settings_daily_reminder">Daily reminder</string>
+    <string name="reminder_hour">Hour</string>
+    <string name="reminder_minute">Minute</string>
+    <plurals name="reminder_hour_value">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <plurals name="reminder_minute_value">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <string name="reminder_time_am">%1$d:%2$s am</string>
+    <string name="reminder_time_pm">%1$d:%2$s pm</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="value_on">On</string>
+    <string name="value_off">Off</string>
+    <string name="settings_reminders_help">Reminders not arriving?</string>
+    <string name="settings_reminders_help_tip">App info &gt; Battery &gt; Allow background activity</string>
     <string name="settings_version">Version %1$s</string>
     <string name="settings_about_line">Works offline. Your data stays on this phone</string>
+
+    <string name="reminder_channel">Reminders</string>
+    <plurals name="reminder_title">
+        <item quantity="one">%1$d habit left today</item>
+        <item quantity="other">%1$d habits left today</item>
+    </plurals>
 
     <string name="edit_title_new">New habit</string>
     <string name="edit_title_edit">Edit habit</string>

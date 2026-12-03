@@ -15,7 +15,7 @@ Goal: a private, offline habit tracker that the owner uses every day, built so t
 - Today screen: today's habits, mark done in one tap, undo
 - Streak: current and best
 - History calendar per habit
-- One reminder per habit
+- One daily reminder
 - ContentProvider for the Agent app
 
 **Out of scope for v1**

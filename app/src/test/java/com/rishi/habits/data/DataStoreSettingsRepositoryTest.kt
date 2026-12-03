@@ -2,6 +2,7 @@ package com.rishi.habits.data
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +99,43 @@ class DataStoreSettingsRepositoryTest {
         // The state follows the store.
         val seen = repo.settings.first { it.theme == ThemeMode.LIGHT }
         assertEquals(ThemeMode.LIGHT, seen.theme)
+    }
+
+    @Test
+    fun defaults_reminderOn_at2000_notAsked() {
+        val settings = newRepo().settings.value
+        assertEquals(true, settings.reminderOn)
+        assertEquals(1200, settings.reminderMinutes)
+        assertEquals(false, settings.notifAsked)
+    }
+
+    @Test
+    fun reminder_roundTrip() = runBlocking {
+        val (store1, scope1) = newStore()
+        val changed = AppSettings(reminderOn = false, reminderMinutes = 455, notifAsked = true)
+        DataStoreSettingsRepository(store1, scope1).update { changed }
+        scope1.coroutineContext[Job]!!.cancelAndJoin()
+        assertEquals(changed, newRepo().settings.value)
+    }
+
+    private fun readStoredMinutes(stored: Int): Int = runBlocking {
+        val (store, scope) = newStore()
+        store.edit { it[intPreferencesKey(SettingsKeys.REMINDER_MINUTES)] = stored }
+        val minutes = DataStoreSettingsRepository(store, scope).settings.value.reminderMinutes
+        scope.coroutineContext[Job]!!.cancelAndJoin()
+        minutes
+    }
+
+    @Test
+    fun reminderMinutesOutOfRange_fallsBackTo2000() {
+        assertEquals(1200, readStoredMinutes(-1))
+        assertEquals(1200, readStoredMinutes(1440))
+    }
+
+    @Test
+    fun reminderMinutesOffStep_snapsDown() {
+        assertEquals(1200, readStoredMinutes(1204))
+        assertEquals(1435, readStoredMinutes(1439))
     }
 
     @Test

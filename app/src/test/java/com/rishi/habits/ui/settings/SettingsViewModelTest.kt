@@ -67,6 +67,30 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun setReminderOn_updatesRepository() {
+        vm.setReminderOn(false)
+        assertEquals(false, repo.settings.value.reminderOn)
+        vm.setReminderOn(true)
+        assertEquals(true, repo.settings.value.reminderOn)
+    }
+
+    @Test
+    fun setReminderMinutes_clampedAndSnapped() {
+        vm.setReminderMinutes(457)
+        assertEquals(455, repo.settings.value.reminderMinutes)
+        vm.setReminderMinutes(-10)
+        assertEquals(0, repo.settings.value.reminderMinutes)
+        vm.setReminderMinutes(5000)
+        assertEquals(1435, repo.settings.value.reminderMinutes)
+    }
+
+    @Test
+    fun setNotifAsked_updatesRepository() {
+        vm.setNotifAsked()
+        assertEquals(true, repo.settings.value.notifAsked)
+    }
+
+    @Test
     fun otherSettingsKeptWhenOneChanges() {
         vm.setTheme(ThemeMode.LIGHT)
         vm.setHaptics(false)
