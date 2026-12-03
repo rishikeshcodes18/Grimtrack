@@ -54,7 +54,7 @@ class ReminderNotifier(
     }
 
     private fun builder(title: String) = NotificationCompat.Builder(context, CHANNEL_ID)
-        .setSmallIcon(R.drawable.ic_check)
+        .setSmallIcon(R.drawable.ic_notification)
         .setContentTitle(title)
         .setCategory(NotificationCompat.CATEGORY_REMINDER)
 

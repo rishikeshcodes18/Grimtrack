@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher scythe tick, cropped for the status bar. White: the system tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="52"
+    android:viewportHeight="52">
+    <group
+        android:translateX="-25.5"
+        android:translateY="-26">
+        <path
+            android:pathData="M36,59L48,72L66,40"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="8.5" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M75,34C62,24 41,28 28,50C41,40 54,39 67,46Z" />
+    </group>
+</vector>
