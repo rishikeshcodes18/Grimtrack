@@ -13,3 +13,14 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+
+# Signing keys and built apps: never commit
+*.jks
+*.jsk
+*.keystore
+*.p12
+keystore.properties
+*.apk
+*.aab
+/app/release/

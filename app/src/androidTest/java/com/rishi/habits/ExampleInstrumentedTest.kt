@@ -19,6 +19,7 @@ class ExampleInstrumentedTest {
     fun useAppContext() {
         // Context of the app under test.
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals("com.rishi.habits", appContext.packageName)
+        // Debug builds only: tests must never run against the real app.
+        assertEquals("com.rishi.habits.dev", appContext.packageName)
     }
 }
